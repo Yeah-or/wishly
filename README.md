@@ -21,9 +21,20 @@ Wishly is a responsive wishlist app with a Ukrainian interface. It looks for a p
 1. Copy a public product URL and paste it into the main field. Pasting starts the lookup. If you type a URL, press Enter.
 2. Review the product card and choose a list. Use the optional **Size** and **Color** fields for exact preferences such as `EU 42.5` and `Midnight Navy`. You can fill either field, both, or neither. Notes are separate.
 3. Save the wish. Untouched sample cards disappear when you add your first product.
-4. Mark favorites with the heart, search by title, size, color, store or note, and mark gifts as received. Saved sizes and colors appear on the card, in the detail view and in the editable share message. Received gifts stay out of the message.
+4. Mark favorites with the heart, search by title, size, color, store or note, and mark gifts as received. Saved sizes and colors appear on cards, in the detail view and in shared lists.
 
 The initial collection contains eight examples. Prices are snapshots. Always check the retailer for availability and the current price.
+
+## Sharing a wishlist
+
+1. Open **Share** on the list you want to send. Add an optional display name and decide whether to include notes. Use the preview to see the guest page before copying the link. You can also send an editable text message.
+2. Anyone with the URL can open the read-only page without an account. Guests can search, sort, see favorites and variants, and open the store. Received gifts, other lists, full descriptions, local item IDs and preferences stay out of the link.
+3. Choose **Save to friends** on a shared page to bookmark it in this browser. Go to **My wishlist** to return to your own list. **My wishlists → Friends' wishlists** opens saved links. You can also paste a Wishly link into the main product field.
+4. Send a new link after editing. A random public label distinguishes each list, even if its contents match another list. When a friend opens a revised link they can replace the saved version explicitly.
+
+The base URL opens the visitor's own browser storage. A URL ending in `#w/<public label>/<data>` carries a snapshot of one list. The fragment contains compressed or plain UTF-8 JSON encoded with Base64url. Browsers omit fragments from HTTP requests. Anyone who obtains the link can read, modify or forward its contents. The label does not authenticate an author. Links cannot be remotely updated or revoked. Review notes and URLs before sharing.
+
+Snapshots support up to 100 wishes, a 60,000-character fragment and 256 KiB of uncompressed data. Messaging apps may truncate long links. Split large lists or use the text option if needed.
 
 ## How link imports work
 
@@ -37,10 +48,9 @@ The parser reads JSON-LD products and offers, Open Graph, microdata and common p
 
 ## Data and privacy
 
-- Wishlists, preferences and notes are stored in the current browser's local storage. They do not sync between browsers or devices. Clearing site data removes them.
+- Wishlists, preferences, notes, public labels and bookmarked links are stored in the current browser's local storage. They do not sync between browsers or devices. Clearing site data removes them.
 - The browser requests external product images from their hosts. When enabled, [Microlink](https://microlink.io/) receives the public product URL to extract metadata. Permission can be changed in the profile menu. The service may apply request limits.
 - Use public product pages only. Avoid checkout links, account pages and links containing personal details or access tokens.
-- Sharing creates a message that you can review and copy or send through the device share sheet.
 
 ## Running locally
 
@@ -61,6 +71,7 @@ Open [http://127.0.0.1:4718](http://127.0.0.1:4718). Rebuild after editing sourc
 | Path | Responsibility |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | Responsive interface, list management, sharing and browser storage |
+| `share.mjs` | Public fields, versioned snapshot format, compression and link validation |
 | `examples.mjs`, `public/` | Starter collection, product photos and gift illustration |
 | `common.mjs`, `parse.mjs` | URL handling, product metadata, prices and currencies |
 | `browser-import.mjs` | Direct browser requests and the optional preview provider |

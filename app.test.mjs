@@ -7,23 +7,33 @@ import {webcrypto} from 'node:crypto'
 import * as links from './common.mjs'
 import * as prices from './parse.mjs'
 import * as samples from './examples.mjs'
+import {encodeShare,decodeShare,shareAddress} from './share.mjs'
 const code=readFileSync(new URL('./app.js',import.meta.url),'utf8').replace(/^import .+$/gm,'')
 function app(previous,service={}){
   const elements=new Map()
   const handlers={}
+  const store=previous instanceof Map?previous:new Map([['wishly.uk.v1',previous??null]])
+  const location=new URL('https://yeah-or.github.io/wishly/?v=4')
+  const window={location,history:{pushState(_,__,href){location.href=href}},addEventListener(){},scrollTo(){}}
   const get=id=>{
-    if(!elements.has(id))elements.set(id,{id,value:'',dataset:{},hidden:false,checked:false,
+    if(!elements.has(id))elements.set(id,{id,value:'',dataset:{},hidden:false,checked:id==='share-notes',
       focus(){},select(){},showModal(){this.open=true},close(){this.open=false},
       addEventListener(){},classList:{remove(){},toggle(){}},setAttribute(){}})
     return elements.get(id)
   }
   const document={documentElement:get('html'),getElementById:get,querySelector:get,querySelectorAll:()=>[],addEventListener:(k,f)=>{handlers[k]=f}}
-  const view=runInNewContext(code+'\n;({state,list,lookup,render,editor,info,saveProduct,startAdd,share,sorted,changeTab,cardHTML})',{
-    ...samples,...links,...prices,...service,crypto:webcrypto,document,
-    window:{addEventListener(){}},navigator:{},AbortController,setTimeout(){},clearTimeout(){},
-    localStorage:{getItem(){return previous},setItem(_,data){previous=data}}
+  const view=runInNewContext(code+'\n;({state,list,lookup,render,editor,info,saveProduct,startAdd,share,sorted,changeTab,cardHTML,route})',{
+    ...samples,...links,...prices,encodeShare,decodeShare,shareAddress,URL,...service,crypto:webcrypto,document,
+    window,navigator:{},AbortController,setTimeout(){},clearTimeout(){},
+    localStorage:{getItem(key){return store.get(key)??null},setItem(key,data){store.set(key,data)}}
   })
-  return {...view,get,snapshot:()=>previous,handlers}
+  function click(act,val=''){
+    const target={dataset:{act,val},closest:selector=>selector==='[data-act]'?target:null}
+    handlers.click({target})
+  }
+  function submit(id){handlers.submit({target:get(id),preventDefault(){}})}
+  async function navigate(hash){location.hash=hash;await view.route()}
+  return {...view,get,click,submit,navigate,location,store,handlers,snapshot:()=>store.get('wishly.uk.v1')}
 }
 const item={title:'Лампа',description:'Світло',image:'https://img.shop.ua/item.jpg',price:'485',currency:'UAH'}
 const url='https://shop.ua/item'
@@ -142,4 +152,197 @@ test('Variant text is safely escaped in the card, details, inputs and share text
     assert.match(fragment,/&lt;b&gt;XS/)
     assert.match(fragment,/&lt;b&gt;pink/)
   }
+})
+
+const personal=JSON.stringify({
+  list:'private',name:'Local owner',sort:'old',view:'rows',allow:false,
+  lists:[
+    {id:'other',name:'Other list',items:[{...item,id:'other-wish',title:'Unshared gift',url:'https://shop.ua/other'}]},
+    {id:'private',name:'My private wishlist',items:[
+      {...item,id:'mine',url,title:'Local gift',note:'Secret note',size:'42',color:'Green'},
+      {...item,id:'done',url:'https://shop.ua/done',title:'Already received',done:true}
+    ]}
+  ]
+})
+const friend={name:'Birthday',owner:'Friend',items:[
+  {...item,url,title:'Guest gift',size:'M',color:'Blue',note:'Gift note',fav:true}
+]}
+
+test('Only the current list is shared and owner and notes can be adjusted for this link',async()=>{
+  const view=app(personal)
+  view.get('share-owner').value=view.state.name
+  await view.share()
+  assert.match(view.get('panel').innerHTML,/id="share-owner"[^>]*value="Local owner"/)
+  assert.match(view.get('panel').innerHTML,/id="share-notes" checked/)
+  const first=view.get('share-url').value
+  assert.match(first,/^https:\/\/yeah-or\.github\.io\/wishly\/#w\//)
+  assert.equal(view.get('preview-link').href,first)
+  assert.equal(view.get('link-ready').hidden,false)
+  const original=await decodeShare(new URL(first).hash)
+  assert.equal(original.owner,'Local owner')
+  assert.equal(original.items[0].note,'Secret note')
+  assert.equal(original.items.length,1)
+  view.get('share-owner').value='  Nickname  '
+  const renaming=view.get('share-owner').oninput()
+  view.get('share-notes').checked=false
+  await Promise.all([renaming,view.get('share-notes').onchange()])
+  const next=view.get('share-url').value
+  assert.notEqual(next,first)
+  assert.equal(view.get('preview-link').href,next)
+  const shared=await decodeShare(new URL(next).hash)
+  assert.equal(shared.name,'My private wishlist')
+  assert.equal(shared.owner,'Nickname')
+  assert.equal(shared.items.length,1)
+  assert.equal(shared.items[0].title,'Local gift')
+  assert.equal(shared.items[0].note,'')
+  assert.equal(shared.items[0].size,'42')
+  assert.equal(shared.items[0].color,'Green')
+  assert.doesNotMatch(JSON.stringify(shared)+view.get('sharetext').value,/Local owner|Secret note|Other list|Unshared gift|Already received/)
+  assert.equal(view.state.name,'Local owner')
+  assert.equal(view.list().items[0].note,'Secret note')
+  assert.equal(view.snapshot(),personal)
+})
+
+test('Guest cards and details are read-only and returning home restores the selected local list',async()=>{
+  const view=app(personal)
+  await view.navigate(await encodeShare(friend))
+  assert.equal(view.get('html').dataset.mode,'guest')
+  assert.equal(view.get('guest-owner').textContent,'Friend')
+  assert.equal(view.get('title').textContent,'Birthday')
+  assert.doesNotMatch(view.get('filters').innerHTML,/data-val="done"/)
+  const card=view.get('collection').innerHTML
+  assert.match(card,/Guest gift/)
+  assert.match(card,/Blue/)
+  assert.match(card,/Розмір: M/)
+  assert.match(card,/href="https:\/\/shop\.ua\/item"/)
+  assert.match(card,/rel="noopener noreferrer"/)
+  const id=view.list().items[0].id
+  view.click('info',id)
+  const details=view.get('panel').innerHTML
+  assert.match(details,/Gift note/)
+  assert.doesNotMatch(card+details,/data-act="(?:fav|more|edit|delete|done)"|Local gift|Secret note|Local owner/)
+  view.click('close')
+  for(const act of ['edit','fav','done','confirm-delete','share','settings'])view.click(act,id)
+  view.get('person').value='Forged name'
+  view.submit('settings')
+  assert.equal(view.get('dialog').open,false)
+  assert.equal(view.list().items.length,1)
+  assert.equal(view.list().items[0].fav,true)
+  assert.equal(view.list().items[0].done,false)
+  assert.equal(view.state.name,'Local owner')
+  view.click('grid')
+  view.click('set-sort','az')
+  assert.equal(view.snapshot(),personal)
+  view.click('home')
+  assert.equal(view.location.hash,'')
+  assert.equal(view.get('html').dataset.mode,'owner')
+  assert.equal(view.get('title').textContent,'My private wishlist')
+  assert.equal(view.state.view,'rows')
+  assert.equal(view.state.sort,'old')
+  assert.match(view.get('collection').innerHTML,/Local gift/)
+  assert.doesNotMatch(view.get('collection').innerHTML,/Guest gift/)
+  assert.equal(view.snapshot(),personal)
+})
+
+test('Friends can be bookmarked locally, reopened after a reload, and removed',async()=>{
+  const hash=await encodeShare(friend)
+  const view=app(personal)
+  await view.navigate(hash)
+  view.click('bookmark')
+  assert.match(view.get('guest-actions').innerHTML,/Збережено у друзях/)
+  assert.equal(view.snapshot(),personal)
+  const restored=app(view.store)
+  restored.click('friends')
+  assert.match(restored.get('panel').innerHTML,/Friend/)
+  assert.match(restored.get('panel').innerHTML,/Birthday/)
+  restored.click('visit','0')
+  assert.equal(restored.location.hash,hash)
+  await restored.route()
+  assert.equal(restored.list().owner,'Friend')
+  assert.match(restored.get('collection').innerHTML,/Guest gift/)
+  restored.click('home')
+  restored.click('friends')
+  restored.click('forget','0')
+  assert.doesNotMatch(restored.get('panel').innerHTML,/Friend|Birthday/)
+  assert.deepEqual(JSON.parse(restored.store.get('wishly.friends.v1')),[])
+  assert.equal(restored.snapshot(),personal)
+})
+
+test('Independent lists have distinct public keys and bookmarks are only replaced on request',async()=>{
+  const sender=app(personal),other=app(personal),recipient=app()
+  await sender.share()
+  await other.share()
+  const before=new URL(sender.get('share-url').value).hash
+  const otherHash=new URL(other.get('share-url').value).hash
+  assert.notEqual(before,otherHash)
+  const reopened=app(sender.store)
+  await reopened.share()
+  assert.equal(new URL(reopened.get('share-url').value).hash,before)
+  reopened.list().items[0].color='Gold'
+  await reopened.share()
+  const after=new URL(reopened.get('share-url').value).hash
+  assert.notEqual(before,after)
+  assert.equal((await decodeShare(after)).publicKey,(await decodeShare(before)).publicKey)
+  await recipient.navigate(before)
+  recipient.click('bookmark')
+  await recipient.navigate(after)
+  assert.match(recipient.get('guest-actions').innerHTML,/Оновити у друзях/)
+  const saved=()=>JSON.parse(recipient.store.get('wishly.friends.v1')).map(b=>b.hash)
+  assert.deepEqual(saved(),[before])
+  recipient.click('bookmark')
+  assert.deepEqual(saved(),[after])
+  await recipient.navigate(otherHash)
+  recipient.click('bookmark')
+  assert.deepEqual(saved(),[otherHash,after])
+})
+
+test('Private store URLs are omitted from text and block link sharing',async()=>{
+  const view=app(personal)
+  view.list().items[0].url='https://shop.ua/gift?session=private-value'
+  await view.share()
+  assert.equal(view.get('link-ready').hidden,true)
+  assert.doesNotMatch(view.get('sharetext').value,/private-value/)
+  assert.match(view.get('share-status').textContent,/приватна/)
+})
+
+test('Malformed and stale links cannot reveal local wishes or replace the current route',async()=>{
+  const view=app(personal)
+  const opening=view.navigate(await encodeShare(friend))
+  await view.navigate('#w/invalid')
+  await opening
+  assert.equal(view.get('html').dataset.mode,'guest')
+  assert.equal(view.get('wishes').hidden,true)
+  assert.equal(view.get('collection').innerHTML,'')
+  assert.match(view.get('title').textContent,/Не вдалося/)
+  assert.match(view.get('guest-actions').innerHTML,/data-act="home"/)
+  assert.doesNotMatch(view.get('guest-actions').innerHTML,/bookmark/)
+  await view.navigate('')
+  assert.equal(view.get('wishes').hidden,false)
+  assert.equal(view.get('title').textContent,'My private wishlist')
+  assert.equal(view.snapshot(),personal)
+})
+
+test('Wishly links open from the friends form or product field without importing a product',async()=>{
+  let imports=0
+  const view=app(personal,{readDirect:async()=>{imports++;return item}})
+  const hash=await encodeShare(friend)
+  view.click('friends')
+  view.get('friend-url').value='https://unrelated.com/wishly/'+hash
+  view.submit('visitform')
+  assert.equal(view.location.hash,'')
+  assert.match(view.get('friend-error').textContent,/Wishly/)
+  const publicLink='https://yeah-or.github.io/wishly/'+hash
+  view.get('friend-url').value=publicLink
+  view.submit('visitform')
+  assert.equal(view.location.hash,hash)
+  await view.route()
+  assert.equal(view.list().name,'Birthday')
+  view.click('home')
+  view.get('link').value=publicLink
+  view.submit('add')
+  assert.equal(view.location.hash,hash)
+  await view.route()
+  assert.equal(view.list().owner,'Friend')
+  assert.equal(imports,0)
+  assert.equal(view.snapshot(),personal)
 })

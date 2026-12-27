@@ -2,10 +2,13 @@ import {examples, images} from "./examples.mjs"
 import {shopURL, publicProduct, hostOf, guessTitle} from "./common.mjs"
 import {normalizePrice} from "./parse.mjs?v=2"
 import {readDirect, previewByURL} from "./browser-import.mjs?v=2"
+import {encodeShare,decodeShare,shareAddress} from "./share.mjs?v=4"
 
 const $=id=>document.getElementById(id)
 const paths={
   link:'M9 15l6-6M10 6l2.3-2.3a5.65 5.65 0 0 1 8 8L18 14M6 10l-2.3 2.3a5.65 5.65 0 1 0 8 8L14 18',
+  bookmark:'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z',
+  external:'M7 17 19 5M8 5h11v11',
   plus:'M12 5v14M5 12h14',x:'M6 6l12 12M6 18 18 6',
   heart:'M20.7 5.8C18.5 3.3 14.5 3.5 12 6.7 9.5 3.5 5.5 3.3 3.3 5.8.3 9.4 2.3 14 6.2 17.3c1.6 1.4 3.7 3 5.8 4.2 2.1-1.2 4.2-2.8 5.8-4.2 3.9-3.3 5.9-7.9 2.9-11.5Z',
   layers:'m12 3 10 5.2-10 5.2L2 8.2 12 3Zm-10 9.5 10 5.1 10-5.1M2 17l10 5 10-5',
@@ -38,7 +41,8 @@ const currencies={UAH:'₴',USD:'$',EUR:'€',PLN:'zł',GBP:'£',CAD:'CA$',JPY:'
 let state,saveFailed=false
 try{state=JSON.parse(localStorage.getItem(storage))}catch{saveFailed=true}
 if(!state?.lists?.length || !state.lists.some(l=>l.id===state.list))state=settings
-const list=()=>state.lists.find(l=>l.id===state.list)
+let visitor=null
+const list=()=>visitor||state.lists.find(l=>l.id===state.list)
 const find=id=>list().items.find(p=>p.id===id)
 let filter='all',anchor,notice,job,draft,undoAction
 const link=$('link'),dialog=$('dialog'),panel=$('panel'),menu=$('menu'),query=$('query')
@@ -81,12 +85,18 @@ function variantHTML(item) {
   return '<div class="variants">'+labels.map(label=>'<span>'+esc(label)+'</span>').join('')+'</div>'
 }
 function cardHTML(p) {
+  const heart=visitor
+    ? (p.fav?'<span class="heart pink" role="img" aria-label="Обране">'+icon('heart')+'</span>':'')
+    : '<button class="heart" data-act="fav" aria-label="'+(p.fav?'Прибрати з обраного':'В обране')+' — '+esc(p.title)+'" aria-pressed="'+!!p.fav+'">'+icon('heart')+'</button>'
+  const more=visitor
+    ? '<a class="btn card-more" target="_blank" rel="noopener noreferrer" href="'+esc(shopURL(p.url))+'" aria-label="Відкрити в магазині — '+esc(p.title)+'">'+icon('external')+'</a>'
+    : '<button data-act="more" class="card-more" aria-expanded="false" aria-label="Дії з товаром '+esc(p.title)+'">'+icon('more')+'</button>'
   return '<article class="card" data-id="'+esc(p.id)+'">'+visual(p)+
-  '<button class="heart" data-act="fav" aria-label="'+(p.fav?'Прибрати з обраного':'В обране')+' — '+esc(p.title)+'" aria-pressed="'+!!p.fav+'">'+icon('heart')+'</button>'+
+  heart+
   (p.done?'<span class="badge-done">Здійснено</span>':'')+
   '<div class="card-info"><h3><button data-act="info" title="'+esc(p.title)+'">'+esc(p.title)+'</button></h3>'+
   '<div class="domain">'+icon('store')+'<span>'+esc(hostOf(p.url))+'</span></div>'+variantHTML(p)+'<div class="amounts">'+price(p)+
-  '<button data-act="more" class="card-more" aria-expanded="false" aria-label="Дії з товаром '+esc(p.title)+'">'+icon('more')+'</button></div></div></article>'
+  more+'</div></div></article>'
 }
 function sorted(items){
   const compare=(a,b)=>{
@@ -101,10 +111,12 @@ function sorted(items){
 }
 function render(){
   const {items,name}=list()
-  document.title=name+' — Wishly'
+  document.title=name+(visitor?.owner?' · '+visitor.owner:'')+' — Wishly'
   $('title').textContent=name
-  document.querySelector('.avatar').textContent=Array.from(state.name.trim())[0]?.toLocaleUpperCase('uk')||'Я'
-  $('filters').innerHTML=[['all','Усі бажання',''],['fav','Обране','heart'],['done','Здійснені','done']].map(([id,label,symbol])=>
+  if(!visitor)document.querySelector('.avatar').textContent=Array.from(state.name.trim())[0]?.toLocaleUpperCase('uk')||'Я'
+  const tabs=[['all','Усі бажання',''],['fav','Обране','heart']]
+  if(!visitor)tabs.push(['done','Здійснені','done'])
+  $('filters').innerHTML=tabs.map(([id,label,symbol])=>
   '<button data-act="filter" data-val="'+id+'" aria-pressed="'+(filter===id)+'">'+(symbol?icon(symbol,18):'')+label+(id==='all'?'<span class="count">'+items.length+'</span>':'')+'</button>').join('')
   $('sort-label').textContent=options[state.sort]
   const term=query.value.trim().toLocaleLowerCase('uk')
@@ -116,13 +128,13 @@ function render(){
   $('empty').hidden=!!filtered.length
   if(!filtered.length){
     const [symbol,head,text,act,label]=term?['search','Нічого не знайдено','Спробуй іншу назву або магазин.','reset-search','Очистити пошук']:
-      filter==='fav'?['heart','В обраному поки порожньо','Натисни на сердечко біля бажаного подарунка.','all','Усі бажання']:
+      filter==='fav'?['heart','В обраному поки порожньо',visitor?'Переглянь інші ідеї для подарунка.':'Натисни на сердечко біля бажаного подарунка.','all','Усі бажання']:
       filter==='done'?['done','Тут будуть здійснені бажання','Відкрий картку й познач подарунок як отриманий.','all','Усі бажання']:
       ['gift','Додай перше бажання','Скопіюй посилання на товар з магазину й встав його в поле вище.','focus','Додати бажання']
     $('empty').innerHTML=icon(symbol)+'<h2>'+head+'</h2><p>'+text+'</p><button class="secondary" data-act="'+act+'">'+label+'</button>'
   }
 }
-function update(){render();persist()}
+function update(){render();if(!visitor)persist()}
 function changeTab(id='all'){
   filter=id;query.value='';$('searchbox').hidden=true;$('search-toggle').classList.remove('on')
 }
@@ -175,26 +187,182 @@ function info(p,duplicate=false){
   variantHTML(p)+(p.note?'<p class="note">'+esc(p.note)+'</p>':'')+(p.description?'<details><summary>Опис товару</summary><p>'+esc(p.description)+'</p></details>':'')+
   (p.demo?'<p class="hint" style="margin-top:12px">Це приклад. Актуальну ціну перевіряй у магазині.</p>':'')+
   '<div class="actions"><a target="_blank" rel="noopener noreferrer" href="'+esc(shopURL(p.url))+'" class="btn primary single">'+icon('store',19)+'Відкрити магазин</a>'+
-  action('edit','Редагувати','secondary','pen',p.id)+action('done',p.done?'Повернути':'Здійснено','secondary',p.done?'refresh':'done',p.id)+'</div></div>')
+  (visitor?'':action('edit','Редагувати','secondary','pen',p.id)+action('done',p.done?'Повернути':'Здійснено','secondary',p.done?'refresh':'done',p.id))+'</div></div>')
+}
+const siteBase='https://yeah-or.github.io/wishly/'
+const bookmarksKey='wishly.friends.v1'
+// Public labels only group versions of a bookmark. They never grant edit access.
+function publicListKey(){
+  const storageKey='wishly.link.v1.'+state.list
+  try{
+    const saved=localStorage.getItem(storageKey)
+    if(saved&&/^[a-z0-9]{16}$/.test(saved))return saved
+  }catch{}
+  const key=uid().replaceAll('-','').slice(0,16)
+  try{localStorage.setItem(storageKey,key)}catch{}
+  return key
+}
+function wishHash(raw){
+  try{
+    const address=new URL(raw.trim(),siteBase)
+    if((address.origin+address.pathname===siteBase || address.origin+address.pathname===window.location?.origin+window.location?.pathname)
+      && address.hash.startsWith('#w/'))return address.hash
+  }catch{}
+  return ''
+}
+function bookmarks(){
+  try{
+    const entries=JSON.parse(localStorage.getItem(bookmarksKey))
+    if(Array.isArray(entries))return entries.filter(b=>typeof b?.hash==='string'&&b.hash.startsWith('#w/')&&typeof b.name==='string')
+  }catch{}
+  return []
+}
+function saveBookmarks(entries){
+  try{
+    localStorage.setItem(bookmarksKey,JSON.stringify(entries))
+    $('friends-button').hidden=!entries.length
+    return true
+  }
+  catch{toast('Браузер не зберіг закладку. Перевір вільне місце або скопіюй адресу.');return false}
+}
+function sameBookmark(b){
+  return b.hash===visitor.hash || (visitor.publicKey && b.publicKey===visitor.publicKey)
+}
+function bookmarkButton(){
+  const entry=bookmarks().find(sameBookmark)
+  const saved=entry?.hash===visitor.hash
+  $('guest-actions').innerHTML=action('bookmark',saved?'Збережено у друзях':entry?'Оновити у друзях':'Зберегти у друзях',saved?'secondary':'primary',saved?'check':'bookmark')
+}
+function toggleBookmark(){
+  if(!visitor?.hash)return
+  const entries=bookmarks(),remaining=entries.filter(b=>!sameBookmark(b))
+  const adding=!entries.some(b=>b.hash===visitor.hash)
+  if(adding)remaining.unshift({hash:visitor.hash,publicKey:visitor.publicKey,name:visitor.name,owner:visitor.owner,count:visitor.items.length})
+  if(!saveBookmarks(remaining))return
+  bookmarkButton()
+  toast(adding?'Збережено в розділі «Вішлісти друзів»':'Прибрано зі збережених')
+}
+function friends(){
+  const entries=bookmarks()
+  const rows=entries.map((b,i)=>'<div class="friend">'+
+    '<button data-act="visit" data-val="'+i+'">'+icon('bookmark')+'<span>'+esc(b.owner||b.name)+
+    '<small>'+esc((b.owner?b.name+' · ':'')+'Бажань — '+b.count)+'</small></span></button>'+
+    '<button data-act="forget" data-val="'+i+'" aria-label="Прибрати зі збережених — '+esc(b.name)+'">'+icon('x',18)+'</button></div>').join('')
+  openPanel('Вішлісти друзів','<p class="hint">Відкрий посилання друга й натисни «Зберегти у друзях». Закладки залишаться в цьому браузері.</p>'+
+    '<form id="visitform">'+field('Посилання на вішліст','friend-url','',61000,'placeholder="https://yeah-or.github.io/wishly/#w/…" required inputmode="url"')+
+    '<p role="alert" id="friend-error" class="red"></p><button class="primary">Відкрити</button></form>'+rows)
+}
+let routeNumber=0,ownerPreferences
+async function route(){
+  const step=++routeNumber,hash=window.location?.hash
+  if(!hash && !visitor){render();return}
+  stopJob()
+  if(dialog.open)close()
+  closeMenu();changeTab();clearInput()
+  $('toast').hidden=true;undoAction=null
+  menu.innerHTML='';panel.innerHTML=''
+  window.scrollTo?.(0,0)
+  if(!hash){
+    visitor=null
+    Object.assign(state,ownerPreferences)
+    document.documentElement.dataset.mode='owner'
+    $('wishes').hidden=false
+    render()
+    return
+  }
+  if(!visitor)ownerPreferences={view:state.view,sort:state.sort}
+  visitor={items:[]}
+  state.sort='new'
+  document.documentElement.dataset.mode='guest'
+  $('wishes').hidden=true
+  $('collection').innerHTML=''
+  $('guest-owner').textContent='Вішліст за посиланням'
+  $('title').textContent='Відкриваємо список…'
+  document.title='Вішліст — Wishly'
+  $('guest-hint').textContent=''
+  $('guest-actions').innerHTML=''
+  try{
+    const decoded=await decodeShare(hash)
+    if(step!==routeNumber)return
+    visitor={...decoded,hash}
+    $('guest-owner').textContent=visitor.owner||'Вішліст за посиланням'
+    $('guest-hint').textContent='Лише перегляд · Відкрий бажання, щоб побачити деталі.'
+    bookmarkButton()
+    $('wishes').hidden=false
+    render()
+  }catch(error){
+    if(step!==routeNumber)return
+    $('title').textContent='Не вдалося відкрити вішліст'
+    $('guest-hint').textContent=error.code==='unsupported'?'Відкрий посилання в оновленому браузері.':'Можливо, посилання скопійовано не повністю. Попроси надіслати його ще раз.'
+    $('guest-actions').innerHTML=action('home','До свого вішліста','primary','layers')
+  }
+}
+function visit(hash){
+  if(dialog.open)close()
+  if(hash)window.location.hash=hash
+  else{
+    const url=new URL(window.location.href)
+    url.hash=''
+    window.history.pushState(null,'',url.href)
+    route()
+  }
 }
 function share(){
-  const products=sorted(list().items.filter(p=>!p.done))
+  const products=list().items.filter(p=>!p.done).sort((a,b)=>b.created-a.created)
   if(!products.length)return openPanel('Поділитися вішлістом','<p class="hint">Додай хоча б одне нездійснене бажання, щоб поділитися списком.</p><div class="actions">'+action('focus','Додати бажання','primary','plus')+'</div>')
-  const text=list().name+(state.name?' · '+state.name:'')+'\n\n'+products.map(p=>[
+  const name=list().name,publicKey=publicListKey()
+  const message=(owner,items)=>name+(owner?' · '+owner:'')+'\n\n'+sorted(items).map(p=>[
     (p.fav?'♡ ':'')+p.title+(cost(p)?' — '+cost(p):''),
-    ...variantLabels(p),p.note,p.url
+    ...variantLabels(p),p.note,shareAddress(p.url)
   ].filter(Boolean).join('\n')).join('\n\n')
-  openPanel('Поділитися вішлістом','<p class="hint">Перевір деталі товарів і нотатки перед надсиланням. Здійснені бажання приховано.</p>'+
-  (products.some(p=>p.demo)?'<p class="bubble">У добірці є приклади товарів. '+action('clear-demo','Прибрати приклади','textlink')+'</p>':'')+
-  '<textarea class="sharetext" id="sharetext" aria-label="Повідомлення для друзів">'+esc(text)+'</textarea><div class="actions">'+action('copy','Скопіювати','primary','copy')+(navigator.share?action('send','Поділитися','secondary','share'):'')+'</div><p id="copy-message" class="hint"></p>')
+  openPanel('Поділитися вішлістом','<p class="hint">За посиланням усі зможуть переглянути «'+esc(name)+'». Здійснені бажання та інші списки приховано.</p>'+
+    (products.some(p=>p.demo)?'<p class="bubble">У добірці є приклади товарів. '+action('clear-demo','Прибрати приклади','textlink')+'</p>':'')+
+    field('Твоє ім’я для друзів','share-owner',state.name,45,'placeholder="Необов’язково"')+
+    (products.some(p=>p.note)?'<label class="check"><input type="checkbox" id="share-notes" checked>Показати нотатки до подарунків</label>':'')+
+    '<div class="link-box"><div id="share-status" role="status" class="hint"></div><div id="link-ready" hidden>'+
+    '<input id="share-url" aria-label="Посилання на вішліст" readonly>'+
+    '<div class="actions">'+action('copy-link','Копіювати посилання','primary','copy')+
+    (navigator.share?action('send-link','Надіслати','secondary','share'):'')+'</div>'+
+    '<a class="btn preview-link" id="preview-link" target="_blank" rel="noopener noreferrer">'+icon('eye',18)+'Як бачать друзі</a></div></div>'+
+    '<p class="hint">Це копія списку на момент створення посилання. Після змін надішли нове посилання.</p>'+
+    '<details><summary>Поділитися текстом</summary><textarea class="sharetext" id="sharetext" aria-label="Повідомлення для друзів">'+esc(message(state.name,products))+'</textarea>'+
+    '<div class="actions">'+action('copy','Копіювати текст','secondary','copy')+(navigator.share?action('send','Надіслати','secondary','share'):'')+'</div></details><p id="copy-message" class="hint"></p>')
+  const ownerInput=$('share-owner'),notes=$('share-notes'),ready=$('link-ready'),status=$('share-status')
+  let revision=0
+  async function prepare(){
+    const current=++revision
+    const owner=ownerInput.value.trim()
+    const items=notes&&!notes.checked?products.map(p=>({...p,note:''})):products
+    $('sharetext').value=message(owner,items)
+    ready.hidden=true
+    $('share-url').value=''
+    status.textContent='Готуємо посилання…'
+    try{
+      const hash=await encodeShare({name,owner,items,publicKey})
+      if(current!==revision||!dialog.open||ownerInput!==$('share-owner'))return
+      $('share-url').value=siteBase+hash
+      $('preview-link').href=siteBase+hash
+      ready.hidden=false
+      status.textContent=hash.length>2000?'Довге посилання може обрізатися в месенджері. Перевір його після надсилання.':''
+    }catch(error){
+      if(current!==revision)return
+      status.textContent=error.code==='too-large'?'Список завеликий для посилання. Поділися текстом або розділи бажання на кілька списків.':
+        error.code==='unsafe-url'?'Перевір посилання на товари. У вішлісті є приватна або недійсна адреса.':'Не вдалося створити посилання. Перевір дані товарів або поділися текстом.'
+    }
+  }
+  $('share-url').onclick=()=>{$('share-url').select()}
+  ownerInput.oninput=prepare
+  if(notes)notes.onchange=prepare
+  return prepare()
 }
-async function copyShare(system){
-  const target=$('sharetext')
+async function copyShare(system,asLink=false){
+  const target=$(asLink?'share-url':'sharetext')
+  if(!target.value)return
   try{
-    if(system){await navigator.share({text:target.value});return}
+    if(system){await navigator.share(asLink?{url:target.value}:{text:target.value});return}
     if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(target.value)
     else {target.select();if(!document.execCommand('copy'))throw new Error('copy')}
-    close();toast('Список скопійовано')
+    close();toast(asLink?'Посилання скопійовано':'Список скопійовано')
   }catch(err){
     if(err.name==='AbortError')return
     target.focus();target.select()
@@ -320,6 +488,9 @@ async function lookup(base,viaService=false,partial={}){
   makeDraft(base,combined,reason)
 }
 function startAdd(){
+  if(visitor)return
+  const hash=wishHash(link.value)
+  if(hash)return visit(hash)
   const url=shopURL(link.value)
   if(!url){
     link.focus()
@@ -333,7 +504,7 @@ function startAdd(){
 }
 let pasteScheduled=false
 link.addEventListener('paste',()=>{pasteScheduled=true;setTimeout(()=>{
-  if(pasteScheduled && !dialog.open && shopURL(link.value))startAdd()
+  if(pasteScheduled && !dialog.open && (wishHash(link.value)||shopURL(link.value)))startAdd()
   pasteScheduled=false
 },0)})
 link.oninput=()=>{$('link-error').textContent='';document.querySelector('.clear').hidden=!link.value}
@@ -342,7 +513,14 @@ dialog.addEventListener('cancel',stopJob)
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
 document.addEventListener('submit',e=>{
   e.preventDefault()
+  if(visitor)return
   switch(e.target.id){
+    case 'visitform':{
+      const hash=wishHash($('friend-url').value)
+      if(hash)visit(hash)
+      else $('friend-error').textContent='Встав повне посилання на вішліст Wishly.'
+      break
+    }
     case 'add':pasteScheduled=false;startAdd();break
     case 'editor':saveProduct();break
     case 'nameform':{
@@ -378,6 +556,10 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]')
   if(!el){if(!menu.contains(e.target))closeMenu();return}
   const act=el.dataset.act, val=el.dataset.val, id=val||el.closest('.card')?.dataset.id
+  if(visitor){
+    if(act==='home')return visit('')
+    if(!visitor.hash||!['bookmark','info','close','sort','set-sort','rows','grid','search','reset-search','all','filter'].includes(act))return
+  }
   const p=find(id)
   if(!['lists','sort','more','profile'].includes(act))closeMenu()
   switch(act){
@@ -385,7 +567,15 @@ document.addEventListener('click',e=>{
     case 'reset-link':clearInput();link.focus();break
     case 'close':close();break
     case 'undo':$('toast').hidden=true;undoAction?.();undoAction=null;break
-    case 'lists':openMenu(el,state.lists.map(l=>menuButton('switch',l.name,'layers',l.id,'<small>'+l.items.length+'</small>',state.list===l.id?'chosen':'')).join('')+'<hr>'+menuButton('new-list','Новий вішліст','plus'));break
+    case 'lists':openMenu(el,state.lists.map(l=>menuButton('switch',l.name,'layers',l.id,'<small>'+l.items.length+'</small>',state.list===l.id?'chosen':'')).join('')+'<hr>'+menuButton('new-list','Новий вішліст','plus')+menuButton('friends','Вішлісти друзів','bookmark'));break
+    case 'bookmark':toggleBookmark();break
+    case 'friends':friends();break
+    case 'visit':{
+      const entry=bookmarks()[Number(val)]
+      if(entry)visit(entry.hash)
+      break
+    }
+    case 'forget':if(saveBookmarks(bookmarks().filter((_,i)=>i!==Number(val))))friends();break
     case 'switch':state.list=id;changeTab();clearInput();update();break
     case 'new-list':nameForm(true);break
     case 'rename':nameForm(false);break
@@ -399,6 +589,8 @@ document.addEventListener('click',e=>{
       '<hr>'+menuButton('share','Поділитися списком','share'));break
     case 'settings':settingsForm();break
     case 'share':share();break
+    case 'copy-link':copyShare(false,true);break
+    case 'send-link':copyShare(true,true);break
     case 'copy':copyShare(false);break
     case 'send':copyShare(true);break
     case 'search':{
@@ -442,5 +634,13 @@ document.addEventListener('keydown',e=>{
 })
 window.addEventListener('resize',closeMenu)
 window.addEventListener('scroll',closeMenu)
-render()
-if(saveFailed)toast('Цей браузер може не зберегти зміни. Відкрий Wishly в окремій вкладці.')
+window.addEventListener('hashchange',route)
+window.addEventListener('storage',event=>{
+  if(event.key===bookmarksKey){
+    $('friends-button').hidden=!bookmarks().length
+    if(visitor?.hash)bookmarkButton()
+  }
+})
+$('friends-button').hidden=!bookmarks().length
+route()
+if(saveFailed&&!visitor)toast('Цей браузер може не зберегти зміни. Відкрий Wishly в окремій вкладці.')

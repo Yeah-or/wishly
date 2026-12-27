@@ -332,3 +332,42 @@ details p{margin-top:8px}
 #copy-message{margin-top:9px}
 .dialog-info .visual[data-sample] img{max-width:88%}
 #editor .actions{position:sticky;bottom:-1px;padding:14px 0 17px;border-top:1px solid var(--line);background:white;box-shadow:0 -10px 15px -14px #2a144d25;margin:18px 0 -12px}
+/* Guest view and saved wishlists */
+html:not([data-mode=guest]) .guest-only,[data-mode=guest] .owner-only{display:none!important}
+.guest-owner{margin-bottom:8px;color:#6342bc;font-weight:650;overflow-wrap:anywhere}
+[data-mode=guest] .intro{width:61%}
+[data-mode=guest] .intro p{margin-bottom:19px;overflow-wrap:anywhere}
+[data-mode=guest] .tabs{justify-content:flex-start}
+#guest-actions button,.my-list{font-size:.95rem}
+span.heart{display:grid;place-items:center;pointer-events:none}
+a.card-more{background:#f6f3ff;color:#7146de}
+a.card-more:hover{background:#eae2ff}
+.link-box{padding:14px;margin:19px 0 12px;background:#f6f3ff;border:1px solid #ebe4ff;border-radius:17px}
+#share-status:not(:empty){color:#624695}
+#share-status:not(:empty)+#link-ready{margin-top:10px}
+#share-url{text-overflow:ellipsis;font-size:.96rem;color:#4d4463;border-color:#e1daf5}
+.link-box .actions{margin:10px 0 0}
+a.preview-link{display:flex;font-size:.93rem;color:#6841c9;margin:14px auto 1px;width:fit-content}
+a.preview-link:hover{text-decoration:underline}
+#visitform{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:8px;margin-bottom:17px}
+#visitform button{min-height:46px}
+#friend-error{grid-column:1/-1;grid-row:2;font-size:.91rem}
+#friend-error:not(:empty){margin-top:6px}
+.friend{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:6px 0}
+.friend button:first-child{flex:1;justify-content:flex-start;text-align:left;min-width:0;overflow-wrap:anywhere;padding:8px 4px}
+.friend button:first-child svg,.friend button:hover{color:var(--violet)}
+.friend button:last-child{border-radius:50%;width:36px;height:36px;background:#f7f6fc;color:var(--muted)}
+.friend small{display:block;font-weight:400;color:var(--muted);margin-top:3px}
+@media(max-width:760px){
+  [data-mode=guest] .intro{width:66%}
+  .my-list{padding:0 11px;min-height:39px;gap:6px}
+}
+@media(max-width:580px){
+  .my-list{font-size:.875rem}
+  #guest-actions button{width:100%}
+  .link-box{padding:10px}
+  .link-box .actions button{flex-basis:100%}
+  #visitform{display:block}
+  #visitform button{margin-top:10px;width:100%}
+}
+@media(max-width:350px){nav{gap:6px}}
