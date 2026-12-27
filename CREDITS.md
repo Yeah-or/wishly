@@ -15,4 +15,13 @@ The sample cards link to public product pages. A photo may come from a different
 | Coach Brooklyn 28 Maple | [seven.jpg](public/products/seven.jpg) | [sstories.com.ua](https://sstories.com.ua/products/coach-brooklyn-shoulder-bag-28-maple) |
 | LEGO Botanicals 10342 | [eight.png](public/products/eight.png) | [bricks.ua](https://www.bricks.ua/catalog/botanicals/miliy-rozheviy-buket-kvitiv/) |
 
-Photo sources for the first four examples include [istudio.store](https://istudio.store/), [uniquephoto.com](https://uniquephoto.com/), [escapesport.ro](https://escapesport.ro/), [bigw.com.au](https://bigw.com.au/).
+## Photo sources
+
+- AirPods Max — [iStudio](https://istudio.store/)
+- Instax Mini 12 — [Unique Photo](https://www.uniquephoto.com/)
+- New Balance 530 — [Escape Sport](https://escapesport.ro/)
+- Chance Eau Tendre — [BIG W](https://www.bigw.com.au/)
+- Emberton III — [Cultura](https://www.cultura.com/p-enceinte-bt-emberton-iii-bl-br-10814586.html)
+- Quencher H2.0 — [Stanley 1913](https://eu.stanley1913.com/de/collections/quenchers)
+- Brooklyn 28 — [BeyondStyle](https://www.beyondstyle.us/)
+- Botanicals bouquet — [The Gamesmen](https://www.gamesmen.com.au/lego-botanicals-pretty-pink-flower-bouquet-10342)
