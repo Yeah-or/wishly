@@ -110,6 +110,14 @@ h1{font-size:clamp(2.35rem,3.65vw,3.25rem);font-weight:760;line-height:1.13;lett
 .domain{gap:6px;line-height:1.4;color:var(--muted);font-size:.875rem;margin:5px 0 12px;max-width:100%;text-decoration:none}
 .domain svg{width:15px;height:15px}
 .domain span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.variants{display:flex;flex-wrap:wrap;gap:5px;max-width:100%;font-size:.835rem;line-height:1.4}
+.variants span{background:#f4f0ff;color:#5b3c9d;max-width:100%;overflow-wrap:anywhere;border-radius:8px;padding:4px 8px;font-weight:550}
+.dialog-info .variants{margin-top:12px;font-size:.95rem;gap:7px}
+.dialog-info .variants span{padding:6px 10px}
+.grid .card{display:flex;flex-direction:column}
+.grid .card-info{flex:1}
+.grid .variants{margin-bottom:12px}
+.grid .amounts{margin-top:auto}
 .amounts{width:100%;height:26px}
 .money{font-variant-numeric:tabular-nums;letter-spacing:-.5px;font-size:1.18rem;font-weight:710}
 .money.no-price{color:var(--muted);font-size:.94rem;font-weight:500;letter-spacing:0}
@@ -122,6 +130,9 @@ h1{font-size:clamp(2.35rem,3.65vw,3.25rem);font-weight:760;line-height:1.13;lett
 .rows .card-info{display:grid;grid-template-columns:minmax(0,1fr) auto;flex:1;gap:6px 16px;padding:0 20px}
 .rows .amounts{grid-column:2;grid-row:1/3;align-self:center;gap:70px}
 .rows .domain{margin:0}
+.rows .variants{grid-column:1}
+@media(min-width:761px){.rows .card-info:has(.variants){padding-block:12px}}
+@media(min-width:581px){.rows .card-info:has(.variants) .amounts{grid-row:1/4}}
 .rows .heart{right:60px;top:calc(50% - 18px);background:none;box-shadow:none}
 .rows .badge-done{font-size:.76rem;padding:2px 7px;left:5px;top:5px}
 #samples{text-align:center;margin:28px auto 0;color:var(--muted);font-size:.9rem}
@@ -158,6 +169,9 @@ body:has(dialog[open]){overflow:hidden}
 .field input,.field textarea,.field select{display:block;margin-top:5px;font-size:1rem;font-weight:400}
 .pair{gap:10px;align-items:flex-end}
 .pair .currency{flex:0 0 112px}
+.variant-fields .field:last-child{flex:1.3}
+#variant-help{margin-top:6px;font-size:.82rem;color:var(--muted)}
+@media(max-width:400px){.variant-fields .field input{padding-inline:9px}}
 .pair .primary{min-height:46px}
 .field input:invalid:not(:placeholder-shown){border-color:#d5516b}
 .dialog-info{overflow-wrap:anywhere}

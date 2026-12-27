@@ -69,12 +69,23 @@ document.addEventListener('error',e=>{
     if(e.target.closest('.editor-intro') && $('image-hint'))$('image-hint').textContent='Фото не відкривається. Можна змінити його нижче.'
   }
 },true)
+function variantLabels(item) {
+  return [
+    item.size && 'Розмір: '+item.size,
+    item.color && 'Колір: '+item.color
+  ].filter(Boolean)
+}
+function variantHTML(item) {
+  const labels=variantLabels(item)
+  if(!labels.length)return ''
+  return '<div class="variants">'+labels.map(label=>'<span>'+esc(label)+'</span>').join('')+'</div>'
+}
 function cardHTML(p) {
   return '<article class="card" data-id="'+esc(p.id)+'">'+visual(p)+
   '<button class="heart" data-act="fav" aria-label="'+(p.fav?'Прибрати з обраного':'В обране')+' — '+esc(p.title)+'" aria-pressed="'+!!p.fav+'">'+icon('heart')+'</button>'+
   (p.done?'<span class="badge-done">Здійснено</span>':'')+
   '<div class="card-info"><h3><button data-act="info" title="'+esc(p.title)+'">'+esc(p.title)+'</button></h3>'+
-  '<div class="domain">'+icon('store')+'<span>'+esc(hostOf(p.url))+'</span></div><div class="amounts">'+price(p)+
+  '<div class="domain">'+icon('store')+'<span>'+esc(hostOf(p.url))+'</span></div>'+variantHTML(p)+'<div class="amounts">'+price(p)+
   '<button data-act="more" class="card-more" aria-expanded="false" aria-label="Дії з товаром '+esc(p.title)+'">'+icon('more')+'</button></div></div></article>'
 }
 function sorted(items){
@@ -97,7 +108,7 @@ function render(){
   '<button data-act="filter" data-val="'+id+'" aria-pressed="'+(filter===id)+'">'+(symbol?icon(symbol,18):'')+label+(id==='all'?'<span class="count">'+items.length+'</span>':'')+'</button>').join('')
   $('sort-label').textContent=options[state.sort]
   const term=query.value.trim().toLocaleLowerCase('uk')
-  const filtered=sorted(items.filter(i=>(filter==='all'||i[filter])&&[i.title,i.note,hostOf(i.url)].join(' ').toLocaleLowerCase('uk').includes(term)))
+  const filtered=sorted(items.filter(i=>(filter==='all'||i[filter])&&[i.title,i.size,i.color,i.note,hostOf(i.url)].join(' ').toLocaleLowerCase('uk').includes(term)))
   $('collection').className=state.view
   $('collection').innerHTML=filtered.map(cardHTML).join('')
   document.querySelectorAll('.views button').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.act===state.view))
@@ -161,7 +172,7 @@ function settingsForm(){
 }
 function info(p,duplicate=false){
   openPanel(duplicate?'Уже у вішлісті':'Бажання','<div class="dialog-info">'+visual(p)+'<h2>'+esc(p.title)+'</h2><div class="domain">'+icon('store')+esc(hostOf(p.url))+'</div>'+price(p)+
-  (p.note?'<p class="note">'+esc(p.note)+'</p>':'')+(p.description?'<details><summary>Опис товару</summary><p>'+esc(p.description)+'</p></details>':'')+
+  variantHTML(p)+(p.note?'<p class="note">'+esc(p.note)+'</p>':'')+(p.description?'<details><summary>Опис товару</summary><p>'+esc(p.description)+'</p></details>':'')+
   (p.demo?'<p class="hint" style="margin-top:12px">Це приклад. Актуальну ціну перевіряй у магазині.</p>':'')+
   '<div class="actions"><a target="_blank" rel="noopener noreferrer" href="'+esc(shopURL(p.url))+'" class="btn primary single">'+icon('store',19)+'Відкрити магазин</a>'+
   action('edit','Редагувати','secondary','pen',p.id)+action('done',p.done?'Повернути':'Здійснено','secondary',p.done?'refresh':'done',p.id)+'</div></div>')
@@ -169,8 +180,11 @@ function info(p,duplicate=false){
 function share(){
   const products=sorted(list().items.filter(p=>!p.done))
   if(!products.length)return openPanel('Поділитися вішлістом','<p class="hint">Додай хоча б одне нездійснене бажання, щоб поділитися списком.</p><div class="actions">'+action('focus','Додати бажання','primary','plus')+'</div>')
-  const text=list().name+(state.name?' · '+state.name:'')+'\n\n'+products.map(p=>(p.fav?'♡ ':'')+p.title+(cost(p)?' — '+cost(p):'')+(p.note?'\n'+p.note:'')+'\n'+p.url).join('\n\n')
-  openPanel('Поділитися вішлістом','<p class="hint">У повідомленні є назви, ціни, нотатки й посилання на магазини. Здійснені бажання приховано.</p>'+
+  const text=list().name+(state.name?' · '+state.name:'')+'\n\n'+products.map(p=>[
+    (p.fav?'♡ ':'')+p.title+(cost(p)?' — '+cost(p):''),
+    ...variantLabels(p),p.note,p.url
+  ].filter(Boolean).join('\n')).join('\n\n')
+  openPanel('Поділитися вішлістом','<p class="hint">Перевір деталі товарів і нотатки перед надсиланням. Здійснені бажання приховано.</p>'+
   (products.some(p=>p.demo)?'<p class="bubble">У добірці є приклади товарів. '+action('clear-demo','Прибрати приклади','textlink')+'</p>':'')+
   '<textarea class="sharetext" id="sharetext" aria-label="Повідомлення для друзів">'+esc(text)+'</textarea><div class="actions">'+action('copy','Скопіювати','primary','copy')+(navigator.share?action('send','Поділитися','secondary','share'):'')+'</div><p id="copy-message" class="hint"></p>')
 }
@@ -203,8 +217,12 @@ function editor(item,message=''){
   field('Назва товару','product',draft.title||'',180,'placeholder="Назва товару" required')+
   '<div class="pair">'+field('Ціна','amount',draft.price||'',20,'placeholder="Не вказано" inputmode="decimal"')+
   '<label class="field currency">Валюта<select id="currency">'+opts+'</select></label></div>'+
+  '<div class="pair variant-fields">'+
+  field('Розмір','size',draft.size,48,'placeholder="M, EU 42…" aria-describedby="variant-help"')+
+  field('Колір','color',draft.color,80,'placeholder="Графітовий" aria-describedby="variant-help"')+'</div>'+
+  '<p id="variant-help">Необов’язково. Вкажи те, що важливо для вибору подарунка.</p>'+
   (state.lists.length>1?'<label class="field">Вішліст<select id="destination">'+selectors+'</select></label>':'')+
-  '<label class="field">Нотатка<textarea id="note" maxlength="500" rows="2" placeholder="Розмір, колір чи інші деталі">'+esc(draft.note||'')+'</textarea></label>'+
+  '<label class="field">Нотатка<textarea id="note" maxlength="500" rows="2" placeholder="Інші побажання до подарунка">'+esc(draft.note||'')+'</textarea></label>'+
   '<details id="address" '+(!draft.image?'open':'')+'><summary>Посилання на товар, фото й опис</summary>'+
   field('Сторінка товару','source',draft.url,3000,'inputmode="url" required')+
   field('Фото товару','photo',sample?'':draft.image,3000,'inputmode="url" placeholder="'+(sample?'Залиш порожнім, щоб зберегти фото':'https://…')+'"')+
@@ -221,6 +239,7 @@ function editor(item,message=''){
 }
 function readEditor(){
   return {...draft,url:shopURL($('source').value),title:$('product').value.trim(),
+    size:$('size').value.trim(),color:$('color').value.trim(),
     image:shopURL($('photo').value)||(!($('photo').value.trim()) && draft.image?.startsWith('sample:')?draft.image:''),
     description:$('desc').value.trim(),note:$('note').value.trim(),price:normalizePrice($('amount').value),currency:$('currency').value,fav:$('favorite').checked}
 }

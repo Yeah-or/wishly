@@ -19,9 +19,9 @@ Wishly is a responsive wishlist app with a Ukrainian interface. It looks for a p
 ## Using Wishly
 
 1. Copy a public product URL and paste it into the main field. Pasting starts the lookup. If you type a URL, press Enter.
-2. Review the product card, choose a list and add a note such as a size or preferred color.
+2. Review the product card and choose a list. Use the optional **Size** and **Color** fields for exact preferences such as `EU 42.5` and `Midnight Navy`. You can fill either field, both, or neither. Notes are separate.
 3. Save the wish. Untouched sample cards disappear when you add your first product.
-4. Mark favorites with the heart, search by store or title, and mark gifts as received. The share dialog prepares editable text with product links and notes, omitting received gifts.
+4. Mark favorites with the heart, search by title, size, color, store or note, and mark gifts as received. Saved sizes and colors appear on the card, in the detail view and in the editable share message. Received gifts stay out of the message.
 
 The initial collection contains eight examples. Prices are snapshots. Always check the retailer for availability and the current price.
 

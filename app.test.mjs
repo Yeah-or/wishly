@@ -18,7 +18,7 @@ function app(previous,service={}){
     return elements.get(id)
   }
   const document={documentElement:get('html'),getElementById:get,querySelector:get,querySelectorAll:()=>[],addEventListener:(k,f)=>{handlers[k]=f}}
-  const view=runInNewContext(code+'\n;({state,list,lookup,render,saveProduct,startAdd,share,sorted,changeTab,cardHTML})',{
+  const view=runInNewContext(code+'\n;({state,list,lookup,render,editor,info,saveProduct,startAdd,share,sorted,changeTab,cardHTML})',{
     ...samples,...links,...prices,...service,crypto:webcrypto,document,
     window:{addEventListener(){}},navigator:{},AbortController,setTimeout(){},clearTimeout(){},
     localStorage:{getItem(){return previous},setItem(_,data){previous=data}}
@@ -75,4 +75,71 @@ test('Card contents are escaped and the filter ignores case',()=>{
   v.render()
   assert.match(v.get('collection').innerHTML,/Instax/)
   assert.doesNotMatch(v.get('collection').innerHTML,/AirPods/)
+})
+
+function saveVariant(view,product,size,color){
+  view.editor(product)
+  for (const [id,value] of Object.entries({source:product.url,product:product.title,size,color,note:'Подарунок'})) {
+    view.get(id).value=value
+  }
+  view.saveProduct()
+  return app(view.snapshot())
+}
+function sharedText(view){
+  view.share()
+  return view.get('panel').innerHTML.match(/<textarea[^>]*id="sharetext"[^>]*>([\s\S]*?)<\/textarea>/)[1]
+}
+test('Size and color survive reload, appear in the card, details and message, and are searchable',()=>{
+  const view=saveVariant(app(),{url,title:'Кросівки'},'  EU 42.5  ','  Морська хвиля  ')
+  const [wish]=view.list().items
+  assert.equal(wish.size,'EU 42.5')
+  assert.equal(wish.color,'Морська хвиля')
+  view.info(wish)
+  for(const html of [view.get('collection').innerHTML,view.get('panel').innerHTML]){
+    assert.match(html,/EU 42\.5/)
+    assert.match(html,/Морська хвиля/)
+  }
+  const text=sharedText(view)
+  assert.match(text,/Розмір: EU 42\.5/)
+  assert.match(text,/Колір: Морська хвиля/)
+  assert.match(text,/Подарунок/)
+  for(const term of ['eu 42.5','МОРСЬКА ХВИЛЯ']){
+    view.get('query').value=term
+    view.render()
+    assert.match(view.get('collection').innerHTML,/Кросівки/)
+  }
+})
+test('A legacy wish can be edited with either field alone and both fields can be cleared',()=>{
+  const original=app()
+  const legacy={url,title:'Сорочка',id:'old'}
+  original.list().items=[legacy]
+  assert.doesNotMatch(sharedText(original),/Розмір:|Колір:|undefined/)
+  const sized=saveVariant(original,legacy,'XL','  ')
+  assert.match(sharedText(sized),/Розмір: XL/)
+  assert.doesNotMatch(sharedText(sized),/Колір:/)
+  sized.editor(sized.list().items[0])
+  assert.match(sized.get('panel').innerHTML,/id="size"[^>]*value="XL"/)
+  const colored=saveVariant(sized,sized.list().items[0],'','Бузковий')
+  assert.match(sharedText(colored),/Колір: Бузковий/)
+  assert.doesNotMatch(sharedText(colored),/Розмір:|XL/)
+  colored.editor(colored.list().items[0])
+  assert.match(colored.get('panel').innerHTML,/id="color"[^>]*value="Бузковий"/)
+  const cleared=saveVariant(colored,colored.list().items[0],'','')
+  assert.equal(cleared.list().items.length,1)
+  assert.equal(cleared.list().items[0].id,legacy.id)
+  assert.doesNotMatch(sharedText(cleared),/Розмір:|Колір:|Бузковий|XL/)
+})
+test('Variant text is safely escaped in the card, details, inputs and share textarea',()=>{
+  const view=saveVariant(app(),{url,title:'Футболка'},'"><b>XS</b>','</textarea><b>pink</b>')
+  const [wish]=view.list().items
+  const html=[view.cardHTML(wish)]
+  view.info(wish)
+  html.push(view.get('panel').innerHTML)
+  view.editor(wish)
+  html.push(view.get('panel').innerHTML,sharedText(view))
+  for(const fragment of html){
+    assert.doesNotMatch(fragment,/<b>/)
+    assert.match(fragment,/&lt;b&gt;XS/)
+    assert.match(fragment,/&lt;b&gt;pink/)
+  }
 })
