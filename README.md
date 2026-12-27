@@ -1,0 +1,76 @@
+<p align="center">
+  <img src="public/gift.png" width="210" alt="A lavender gift box with a pink ribbon" />
+</p>
+
+<h1 align="center">Wishly</h1>
+
+<p align="center">
+  Paste a product link. Check the details. Save it to a wishlist.
+</p>
+
+<p align="center">
+  <a href="https://yeah-or.github.io/wishly/"><strong>Open Wishly</strong></a>
+  · <a href="#running-locally">Run locally</a>
+  · <a href="https://github.com/Yeah-or/wishly/commits/main/">Commit history</a>
+</p>
+
+Wishly is a responsive wishlist app with a Ukrainian interface. It looks for a product's name, photo, price, currency and description on a public store page. Every field can be corrected before saving.
+
+## Using Wishly
+
+1. Copy a public product URL and paste it into the main field. Pasting starts the lookup. If you type a URL, press Enter.
+2. Review the product card, choose a list and add a note such as a size or preferred color.
+3. Save the wish. Untouched sample cards disappear when you add your first product.
+4. Mark favorites with the heart, search by store or title, and mark gifts as received. The share dialog prepares editable text with product links and notes, omitting received gifts.
+
+The initial collection contains eight examples. Prices are snapshots. Always check the retailer for availability and the current price.
+
+## How link imports work
+
+| Environment | First attempt | When data is missing |
+| --- | --- | --- |
+| GitHub Pages or standalone HTML | Browser request to a public URL, subject to CORS | Optional Microlink preview or manual entry |
+| Local Node.js server | Same-origin product endpoint with redirect and IP checks | The same optional fallback |
+| Private Worker | Authenticated endpoint behind a trusted identity gateway | The same optional fallback |
+
+The parser reads JSON-LD products and offers, Open Graph, microdata and common price fields. Stores can block requests, render content only after running JavaScript, or publish incomplete metadata. An unavailable product can still be saved by hand. Prices are refreshed on request. Sorting groups prices by currency, without applying exchange rates.
+
+## Data and privacy
+
+- Wishlists, preferences and notes are stored in the current browser's local storage. They do not sync between browsers or devices. Clearing site data removes them.
+- The browser requests external product images from their hosts. When enabled, [Microlink](https://microlink.io/) receives the public product URL to extract metadata. Permission can be changed in the profile menu. The service may apply request limits.
+- Use public product pages only. Avoid checkout links, account pages and links containing personal details or access tokens.
+- Sharing creates a message that you can review and copy or send through the device share sheet.
+
+## Running locally
+
+Use Node.js 22.13 or later. No npm package installation is required.
+
+```sh
+git clone https://github.com/Yeah-or/wishly.git
+cd wishly
+npm test
+npm run build
+npm run dev
+```
+
+Open [http://127.0.0.1:4718](http://127.0.0.1:4718). Rebuild after editing source files. The build also writes a standalone page to `outputs/Wishly.html`. Use that file when opening the app from disk. The source entry point uses ES modules and needs an HTTP server.
+
+## Project layout
+
+| Path | Responsibility |
+| --- | --- |
+| `index.html`, `style.css`, `app.js` | Responsive interface, list management, sharing and browser storage |
+| `examples.mjs`, `public/` | Starter collection, product photos and gift illustration |
+| `common.mjs`, `parse.mjs` | URL handling, product metadata, prices and currencies |
+| `browser-import.mjs` | Direct browser requests and the optional preview provider |
+| `remote.mjs`, `ip.mjs`, `server.mjs` | Bounded server retrieval and loopback-only development server |
+| `worker/index.js` | Optional private endpoint for an identity-aware host |
+| `scripts/` | Standalone HTML and Worker build, plus artifact validation |
+| `*.test.mjs` | Offline tests for the parser, import flow and wishlist state |
+
+GitHub Pages serves the repository root from `main`. The public version does not run server code. The optional Worker expects a gateway that authenticates visitors and replaces any incoming user identity headers. Do not expose that entry point directly.
+
+## Image credits
+
+The gift illustration was generated for Wishly. The demo collection uses product photography from retailers for illustration. The products, brand names and photographs belong to their respective owners. See [image credits](CREDITS.md) for attribution.
