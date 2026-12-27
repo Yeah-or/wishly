@@ -1,4 +1,4 @@
-import {parseProduct, normalizePrice, normalizeCurrency} from "./parse.mjs"
+import {parseProduct, normalizePrice, normalizeCurrency, labeledPrice} from "./parse.mjs"
 import {shopURL} from "./common.mjs"
 // File version can use normal browser CORS first and an optional Microlink preview.
 export function previewAddress(url) {
@@ -12,6 +12,10 @@ export function previewAddress(url) {
     'data.amountText.attr':'text',
     'data.currency.selector':'meta[property="product:price:currency"],meta[property="og:price:currency"],[itemprop="priceCurrency"][content]',
     'data.currency.attr':'content',
+    'data.offerText.selector':'#block_price,.prod_price,.product-prices,.price-box,.product__prices,.product-price-block,.productPrice,.price-current,.price__current,.product-summary,.price_color',
+    'data.offerText.attr':'text',
+    'data.pageText.selector':'body',
+    'data.pageText.attr':'text',
     'data.heading.selector':'h1',
     'data.heading.attr':'text'
   })
@@ -22,11 +26,15 @@ export function parsePreview(data,url) {
   const html=blocks.filter(Boolean).map(x=>'<script type="application/ld+json">'+(typeof x==='string'?x:JSON.stringify(x))+'<'+ '/script>').join('')
   const product = parseProduct(html.slice(0,2000000),url)
   const use=v=>typeof v==='string'?v.trim():''
-  const title=String(product.title || use(data.heading) || use(data.title)).slice(0,180)
+  const heading=use(data.heading)
+  const title=String(product.title || heading || use(data.title)).replace(/\s*\((?:Код товар[ау]|Артикул|SKU)\s*:\s*[^)]{1,50}\)\s*$/iu,'').slice(0,180)
   if (/access denied|cloudflare|captcha|just a moment|attention required|security check|robot check|are you (?:a )?human|доступ заборонено|^403\b|^404\b|page not found|сторінку не знайдено/i.test(title)) return {}
-  const amount = data.amount || data.amountText || ''
+  const offer = labeledPrice(data.pageText,heading)
+  const box = labeledPrice(data.offerText || data.amountText)
+  const amount = [data.amount, box.price, offer.price, data.amountText, data.offerText].find(v=>+normalizePrice(v)>0) || ''
+  const currency = normalizeCurrency(data.currency) || normalizeCurrency(amount) || box.currency || offer.currency
   return {title, image:shopURL(product.image || data.image?.url || use(data.image)),
-    price:product.price || normalizePrice(amount), currency:product.currency || normalizeCurrency(data.currency) || normalizeCurrency(amount),
+    price:product.price || normalizePrice(amount), currency:product.currency || currency,
     description:String(product.description || use(data.description)).slice(0,800), store:use(data.publisher) || product.store}
 }
 export async function previewByURL(url,signal) {

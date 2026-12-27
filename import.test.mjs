@@ -58,3 +58,13 @@ test('Browser CORS, same-origin endpoint, optional metadata service and throttli
   fake.mock.mockImplementation(async()=>new Response('',{status:429}))
   await assert.rejects(previewByURL(url),/limit/)
 })
+test('Read current labeled prices when structured metadata is missing and ignore former prices',()=>{
+  const heading='Portable speaker (Код товару: 12345)'
+  const preview=parsePreview({heading,pageText:heading+' В наявності. Стара ціна 0 грн Ціна 8 999 грн Гарантія 24 місяці'},url)
+  assert.equal(preview.title,'Portable speaker')
+  assert.equal(preview.price,'8999')
+  assert.equal(preview.currency,'UAH')
+  assert.equal(parsePreview({heading,pageText:heading+' Стара ціна 7 499 грн'},url).price,'')
+  assert.equal(parsePreview({heading,pageText:heading+' Original price $120 Price $79.90'},url).price,'79.9')
+  assert.equal(parsePreview({heading,pageText:heading+' Безкоштовна доставка від 500 грн'},url).price,'')
+})

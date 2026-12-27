@@ -148,7 +148,24 @@ export function parseProduct(html, url) {
     if (image) break
   }
   const title = plain(item.name) || plain(get('og:title','twitter:title','h1','item:name','title'))
+  const textOffer = rawPrice === '' ? labeledPrice(
+    String(html || '').slice(0, 1_000_000).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/ig,' ').replace(/<[^<>]{1,3500}>/g,' ').replace(/&nbsp;|&#160;/gi,' '),title) : {}
   const description = plain(item.description, 1200) || plain(get('og:description','description','twitter:description','item:description'), 1200)
   const store = plain(get('og:site_name','application-name'), 100) || host
-  return { title, price:normalizePrice(rawPrice), currency, image, description, store }
+  return { title, price:normalizePrice(rawPrice) || textOffer.price || '', currency:currency || textOffer.currency || '', image, description, store }
+}
+
+// Some storefronts show a price beside the buy button without publishing offer metadata.
+// Restrict free-text matching to explicit price labels, and exclude former/list prices.
+export function labeledPrice(text, heading = '') {
+  const line = String(text || '').slice(0, 100000).replace(/[\u00a0\u202f\s]+/g,' ')
+  const offset = heading ? line.indexOf(heading) : -1
+  const region = offset === -1 ? line : line.slice(offset + heading.length, offset + heading.length + 4600)
+  const label = /(?:ціна|цена|price|вартість)\s*[:–-]?\s*((?:USD|EUR|UAH|[€£$₴])?\s*\d[\d.,'’ ]{0,18}\s*(?:грн\.?|₴|USD|EUR|UAH|PLN|ZŁ|[€£$])?)/giu
+  for (const m of region.matchAll(label)) {
+    if (/(?:стара|старая|попередня|звичайна|звичайна роздрібна|регулярна|початкова|old|original|regular|previous|list|was|shipping|unit|per|retail)\s*$/iu.test(region.slice(Math.max(0,m.index-40),m.index)))continue
+    const price=normalizePrice(m[1]), currency=normalizeCurrency(m[1])
+    if (+price>0 && currency) return {price,currency}
+  }
+  return {price:'',currency:''}
 }
