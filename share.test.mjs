@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {deflateSync, inflateSync} from 'node:zlib'
 import {examples} from './examples.mjs'
-import {encodeShare, decodeShare} from './share.mjs'
+import {encodeShare, decodeShare, normalizeCover} from './share.mjs'
 
 const url = 'https://store.com/gift?variant=18'
 const image = 'https://media.store.com/product.jpg'
@@ -17,6 +17,41 @@ const inspect = hash => {
   const bytes = Buffer.from(hash.slice(5), 'base64url')
   return JSON.parse((hash[4] === 'z' ? inflateSync(bytes) : bytes).toString())
 }
+
+// One-pixel grayscale JPEG without EXIF metadata.
+const avatar = 'data:image/jpeg;base64,/9j/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAJgABAAAAAAAAAAAAAAAAAAAAABABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwA//9k='
+test('a default cover preserves existing links, while optional styles travel with the list', async () => {
+  const original = await encodeShare(list)
+  assert.equal(await encodeShare({...list, cover: {theme: 'lavender', occasion: '   '}}), original)
+  assert.equal((await decodeShare(plain([list.name, list.owner, [row]]))).cover, undefined)
+  for (const theme of ['cherry', 'champagne', 'midnight', 'matcha', 'frost']) {
+    const hash = await encodeShare({...list, cover: {theme}})
+    assert.deepEqual(inspect(hash)[3], [theme])
+    assert.deepEqual((await decodeShare(hash)).cover, {theme})
+  }
+  const cover = {theme: 'frost', occasion: 'Свято', date: '2028-02-29', message: 'Мої мрії 💜', avatar}
+  const hash = await encodeShare({...list, publicKey: '0123456789abcdef', cover: {...cover, local: 'hidden'}})
+  const decoded = await decodeShare(hash)
+  assert.deepEqual(decoded.cover, cover)
+  assert.equal(decoded.publicKey, '0123456789abcdef')
+  assert.equal(await encodeShare(decoded), hash)
+  assert.deepEqual((await decodeShare(plain([list.name, list.owner, [row], ['', '', '', 'Привіт!']]))).cover, {message: 'Привіт!'})
+})
+
+test('normalization drops invalid cover data and rejects unsafe cover payloads in incoming links', async () => {
+  assert.deepEqual(normalizeCover(), {})
+  assert.deepEqual(normalizeCover({occasion: '  Свято ', date: '2027-02-29', message: 'x'.repeat(161), theme: '../', avatar: image}), {occasion: 'Свято'})
+  const oversized = Buffer.from(avatar.split(',')[1], 'base64')
+  oversized.writeUInt16BE(73, oversized.indexOf(Buffer.from([0xff, 0xc0])) + 5)
+  const badAvatars = [image, 'data:image/svg+xml;base64,PHN2Zy8+', 'data:image/jpeg;base64,ZmFrZQ==',
+    avatar.slice(0, -4), avatar + 'A'.repeat(3600), 'data:image/jpeg;base64,' + oversized.toString('base64')]
+  const invalid = [[], [''], ['../../asset'], ['cherry', null], ['matcha', 'a'.repeat(46)], ['', '', '2027-13-01'],
+    ['', '', '2027-02-29'], ['', '', '0000-01-01'], ['', '', '', '\u202e'], ['', '', '', 'a'.repeat(161)],
+    ['', '', '', '', '', 'extra'], ...badAvatars.map(value => ['', '', '', '', value])]
+  for (const bad of invalid) {
+    await assert.rejects(decodeShare(plain(['Gifts', '', [row], bad])), {code: 'invalid'})
+  }
+})
 
 test('shares only public fields of active wishes and regenerates ids and order', async () => {
   const hash = await encodeShare({...list, id: 'local-list', settings: {allow: true}, items: [

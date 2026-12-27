@@ -2,10 +2,15 @@ import {examples, images} from "./examples.mjs"
 import {shopURL, publicProduct, hostOf, guessTitle} from "./common.mjs"
 import {normalizePrice} from "./parse.mjs?v=2"
 import {readDirect, previewByURL} from "./browser-import.mjs?v=2"
-import {encodeShare,decodeShare,shareAddress} from "./share.mjs?v=4"
+import {encodeShare,decodeShare,shareAddress,normalizeCover} from "./share.mjs?v=5"
+import {openCoverEditor} from "./customize.mjs?v=5"
+import {installPhotos} from "./photos.mjs?v=5"
 
 const $=id=>document.getElementById(id)
 const paths={
+  coins:'M3 6a9 3.6 0 1 0 18 0 9 3.6 0 1 0-18 0Zm0 0v12a9 3.6 0 0 0 18 0V6m-18 6a9 3.6 0 0 0 18 0',
+  spark:'M12 2C13 9 15 11 22 12 15 13 13 15 12 22 11 15 9 13 2 12 9 11 11 9 12 2Z',
+  palette:'M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4.4 4H15a2 2 0 0 0-1.6 3.2c1 1.4.1 2.8-1.4 2.8ZM6.7 11h.35M9 6.8h.35m4.7-.5h.35m3.1 3.4h.35',
   link:'M9 15l6-6M10 6l2.3-2.3a5.65 5.65 0 0 1 8 8L18 14M6 10l-2.3 2.3a5.65 5.65 0 1 0 8 8L14 18',
   bookmark:'M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z',
   external:'M7 17 19 5M8 5h11v11',
@@ -45,6 +50,7 @@ let visitor=null
 const list=()=>visitor||state.lists.find(l=>l.id===state.list)
 const find=id=>list().items.find(p=>p.id===id)
 let filter='all',anchor,notice,job,draft,undoAction
+let budget=null,arriving='',pulsing=''
 const link=$('link'),dialog=$('dialog'),panel=$('panel'),menu=$('menu'),query=$('query')
 const browserOnly=document.documentElement.dataset.importMode!=='server'
 function toast(msg,undo){
@@ -65,7 +71,7 @@ const price=p=>'<span class="money '+(cost(p)?'':'no-price')+'">'+esc(cost(p)||'
 function visual(p) {
   const sample=p.image?.startsWith('sample:')?p.image.slice(7):''
   const url=sample && Object.hasOwn(images,sample)?images[sample]:shopURL(p.image)
-  return '<div class="visual" data-sample="'+esc(sample)+'"><span class="nophoto" '+(url?'hidden':'')+'>'+icon('gift')+'</span>'+(url?'<img src="'+esc(url)+'" alt="'+esc(p.title)+'" referrerpolicy="no-referrer" decoding="async">':'')+'</div>'
+  return '<div class="visual" data-sample="'+esc(sample)+'" data-color="'+esc(p.color)+'"><span class="nophoto" '+(url?'hidden':'')+'>'+icon('gift')+'</span>'+(url?'<img src="'+esc(url)+'" alt="'+esc(p.title)+'" referrerpolicy="no-referrer" decoding="async">':'')+'</div>'
 }
 document.addEventListener('error',e=>{
   if(e.target.tagName==='IMG' && e.target.closest('.visual')){
@@ -86,12 +92,12 @@ function variantHTML(item) {
 }
 function cardHTML(p) {
   const heart=visitor
-    ? (p.fav?'<span class="heart pink" role="img" aria-label="Обране">'+icon('heart')+'</span>':'')
-    : '<button class="heart" data-act="fav" aria-label="'+(p.fav?'Прибрати з обраного':'В обране')+' — '+esc(p.title)+'" aria-pressed="'+!!p.fav+'">'+icon('heart')+'</button>'
+    ? (p.fav?'<span class="heart pink" role="img" aria-label="Дуже хочу">'+icon('heart')+'</span>':'')
+    : '<button class="heart'+(p.id===pulsing?' pulse':'')+'" data-act="fav" aria-label="'+(p.fav?'Прибрати з обраного':'В обране')+' — '+esc(p.title)+'" aria-pressed="'+!!p.fav+'">'+icon('heart')+'</button>'
   const more=visitor
     ? '<a class="btn card-more" target="_blank" rel="noopener noreferrer" href="'+esc(shopURL(p.url))+'" aria-label="Відкрити в магазині — '+esc(p.title)+'">'+icon('external')+'</a>'
     : '<button data-act="more" class="card-more" aria-expanded="false" aria-label="Дії з товаром '+esc(p.title)+'">'+icon('more')+'</button>'
-  return '<article class="card" data-id="'+esc(p.id)+'">'+visual(p)+
+  return '<article class="card'+(p.id===arriving?' arrive':'')+'" data-id="'+esc(p.id)+'">'+visual(p)+
   heart+
   (p.done?'<span class="badge-done">Здійснено</span>':'')+
   '<div class="card-info"><h3><button data-act="info" title="'+esc(p.title)+'">'+esc(p.title)+'</button></h3>'+
@@ -109,25 +115,95 @@ function sorted(items){
   }
   return [...items].sort(compare)
 }
+const listPlurals=new Intl.PluralRules('uk-UA')
+function summary(items) {
+  const n=items.length, f=items.filter(i=>i.fav).length
+  const noun=listPlurals.select(n)==='many'?'бажань':'бажання'
+  const adj={one:'особливе',few:'особливі',many:'особливих'}[listPlurals.select(f)]
+  return n+' '+noun+(f?'  ·  '+f+' '+adj:'')
+}
+function occasionLabel(cover) {
+  const date=cover.date?new Intl.DateTimeFormat('uk-UA',{day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(cover.date)):''
+  return [cover.occasion,date].filter(Boolean).join(' · ')
+}
+function displayCover(current) {
+  const cover=normalizeCover(current.cover)
+  document.documentElement.dataset.theme=cover.theme||'lavender'
+  const portrait=$('portrait')
+  portrait.hidden=!cover.avatar
+  if(cover.avatar && portrait.src!==cover.avatar)portrait.src=cover.avatar
+  if(!cover.avatar)portrait.removeAttribute?.('src')
+  const by=visitor?.owner||''
+  const occasion=occasionLabel(cover)
+  $('guest-owner').textContent=by
+  $('event').textContent=occasion||(!visitor?summary(current.items):by?'':'Список бажань')
+  $('dedication').textContent=cover.message||''
+  $('dedication').hidden=!cover.message
+  if(visitor)$('guest-hint').textContent=summary(current.items)
+  $('title').classList.toggle('long',current.name.length>22)
+}
+function setBudget(limit,currency='UAH'){
+  budget=limit>0&&Number.isFinite(limit)?{limit,currency}:null
+  closeMenu();render()
+  $('budget').focus({preventScroll:true})
+}
+function budgetMenu(el){
+  if(anchor===el)return closeMenu()
+  const codes=[...new Set(list().items.filter(p=>p.price).map(p=>p.currency||'UAH'))]
+  if(!codes.length)codes.push('UAH')
+  const chosen=budget?.currency||codes[0]
+  const options=codes.map(c=>'<option value="'+esc(c)+'" '+(chosen===c?'selected':'')+'>'+esc(currencies[c]||c)+'</option>').join('')
+  openMenu(el,'<form id="budget-form"><strong>Бюджет на подарунок</strong>'+
+    '<div id="budget-choices"></div><div class="limit-fields">'+
+    '<input type="number" id="limit" min="0.01" max="999999999" step="0.01" required inputmode="decimal" placeholder="Своя сума" aria-label="Максимальна ціна" value="'+(budget?.limit||'')+'">'+
+    '<select aria-label="Валюта бюджету" id="unit">'+options+'</select></div>'+
+    '<p>Показуємо лише товари з ціною у вибраній валюті.</p>'+
+    '<div class="actions">'+action('clear-budget','Скинути','secondary')+'<button class="primary">Застосувати</button></div></form>')
+  function choices(){
+    const currency=$('unit').value
+    const presets={UAH:[1000,3000,5000,10000],JPY:[3000,10000,20000,40000],CZK:[500,1500,3000,5000],PLN:[100,250,500,1000]}[currency]||[25,50,100,250]
+    $('budget-choices').innerHTML=presets.map(n=>menuButton('budget-limit','До '+cost({price:n,currency}),'',n,'',budget?.currency===currency&&budget.limit===n?'chosen':'')).join('')
+  }
+  $('unit').onchange=choices
+  choices()
+  positionMenu(el)
+}
+function alignTab(){
+  const tabs=$('filters'),selected=tabs.querySelector?.('[aria-pressed=true]')
+  if(!selected)return
+  tabs.style.setProperty('--left',selected.offsetLeft+'px')
+  tabs.style.setProperty('--width',selected.offsetWidth+'px')
+}
 function render(){
   const {items,name}=list()
   document.title=name+(visitor?.owner?' · '+visitor.owner:'')+' — Wishly'
   $('title').textContent=name
+  displayCover(list())
   if(!visitor)document.querySelector('.avatar').textContent=Array.from(state.name.trim())[0]?.toLocaleUpperCase('uk')||'Я'
-  const tabs=[['all','Усі бажання',''],['fav','Обране','heart']]
+  const tabs=[['all','Усі бажання',''],['fav',visitor?'Дуже хочу':'Обране','heart']]
   if(!visitor)tabs.push(['done','Здійснені','done'])
   $('filters').innerHTML=tabs.map(([id,label,symbol])=>
-  '<button data-act="filter" data-val="'+id+'" aria-pressed="'+(filter===id)+'">'+(symbol?icon(symbol,18):'')+label+(id==='all'?'<span class="count">'+items.length+'</span>':'')+'</button>').join('')
+  '<button data-act="filter" data-val="'+id+'" aria-pressed="'+(filter===id)+'">'+(symbol?icon(symbol,18):'')+label+(id==='all'&&!visitor?'<span class="count">'+items.length+'</span>':'')+'</button>').join('')
   $('sort-label').textContent=options[state.sort]
+  const budgetLabel=budget?'До '+cost({price:budget.limit,currency:budget.currency}):'Бюджет'
+  $('budget-label').textContent=budgetLabel
+  $('budget').setAttribute('aria-label',budget?'Бюджет · '+budgetLabel:'Бюджет')
+  $('budget').classList.toggle('on',!!budget)
+  $('budget').hidden=!budget&&!items.some(i=>i.price)
+  alignTab()
   const term=query.value.trim().toLocaleLowerCase('uk')
-  const filtered=sorted(items.filter(i=>(filter==='all'||i[filter])&&[i.title,i.size,i.color,i.note,hostOf(i.url)].join(' ').toLocaleLowerCase('uk').includes(term)))
+  const filtered=sorted(items.filter(i=>(filter==='all'||i[filter])&&
+    (!budget||i.price&&(i.currency||'UAH')===budget.currency&&Number(i.price)<=budget.limit)&&
+    [i.title,i.size,i.color,i.note,hostOf(i.url)].join(' ').toLocaleLowerCase('uk').includes(term)))
   $('collection').className=state.view
   $('collection').innerHTML=filtered.map(cardHTML).join('')
+  arriving=pulsing=''
   document.querySelectorAll('.views button').forEach(btn=>btn.setAttribute('aria-pressed',btn.dataset.act===state.view))
-  $('samples').hidden=!items.some(p=>p.demo)
+  $('samples').hidden=!!visitor||!filtered.some(p=>p.demo)
   $('empty').hidden=!!filtered.length
   if(!filtered.length){
-    const [symbol,head,text,act,label]=term?['search','Нічого не знайдено','Спробуй іншу назву або магазин.','reset-search','Очистити пошук']:
+    const [symbol,head,text,act,label]=budget?['coins','У межах бюджету нічого не знайдено','Зміни суму або переглянь усі ціни.','clear-budget','Скинути бюджет']:
+      term?['search','Нічого не знайдено','Спробуй іншу назву або магазин.','reset-search','Очистити пошук']:
       filter==='fav'?['heart','В обраному поки порожньо',visitor?'Переглянь інші ідеї для подарунка.':'Натисни на сердечко біля бажаного подарунка.','all','Усі бажання']:
       filter==='done'?['done','Тут будуть здійснені бажання','Відкрий картку й познач подарунок як отриманий.','all','Усі бажання']:
       ['gift','Додай перше бажання','Скопіюй посилання на товар з магазину й встав його в поле вище.','focus','Додати бажання']
@@ -136,7 +212,7 @@ function render(){
 }
 function update(){render();if(!visitor)persist()}
 function changeTab(id='all'){
-  filter=id;query.value='';$('searchbox').hidden=true;$('search-toggle').classList.remove('on')
+  budget=null;filter=id;query.value='';$('searchbox').hidden=true;$('search-toggle').classList.remove('on')
 }
 function clearInput(){link.value='';$('link-error').textContent='';document.querySelector('.clear').hidden=true}
 function closeMenu(){
@@ -150,6 +226,9 @@ function openMenu(el,html){
   if(el===anchor)return closeMenu()
   closeMenu();anchor=el;el.setAttribute('aria-expanded','true')
   menu.innerHTML=html;menu.hidden=false
+  positionMenu(el)
+}
+function positionMenu(el){
   const r=el.getBoundingClientRect(),w=menu.offsetWidth,h=menu.offsetHeight
   menu.style.left=Math.min(innerWidth-w-10,Math.max(10,r.right-w))+'px'
   menu.style.top=(innerHeight-r.bottom>h+12?r.bottom+7:Math.max(8,r.top-h-6))+'px'
@@ -276,7 +355,7 @@ async function route(){
   document.documentElement.dataset.mode='guest'
   $('wishes').hidden=true
   $('collection').innerHTML=''
-  $('guest-owner').textContent='Вішліст за посиланням'
+  displayCover({name:'',items:[]})
   $('title').textContent='Відкриваємо список…'
   document.title='Вішліст — Wishly'
   $('guest-hint').textContent=''
@@ -285,8 +364,6 @@ async function route(){
     const decoded=await decodeShare(hash)
     if(step!==routeNumber)return
     visitor={...decoded,hash}
-    $('guest-owner').textContent=visitor.owner||'Вішліст за посиланням'
-    $('guest-hint').textContent='Лише перегляд · Відкрий бажання, щоб побачити деталі.'
     bookmarkButton()
     $('wishes').hidden=false
     render()
@@ -310,14 +387,16 @@ function visit(hash){
 function share(){
   const products=list().items.filter(p=>!p.done).sort((a,b)=>b.created-a.created)
   if(!products.length)return openPanel('Поділитися вішлістом','<p class="hint">Додай хоча б одне нездійснене бажання, щоб поділитися списком.</p><div class="actions">'+action('focus','Додати бажання','primary','plus')+'</div>')
-  const name=list().name,publicKey=publicListKey()
-  const message=(owner,items)=>name+(owner?' · '+owner:'')+'\n\n'+sorted(items).map(p=>[
+  const name=list().name,publicKey=publicListKey(),cover=normalizeCover(list().cover)
+  const message=(owner,items)=>[name+(owner?' · '+owner:''),occasionLabel(cover),cover.message].filter(Boolean).join('\n')+'\n\n'+sorted(items).map(p=>[
     (p.fav?'♡ ':'')+p.title+(cost(p)?' — '+cost(p):''),
     ...variantLabels(p),p.note,shareAddress(p.url)
   ].filter(Boolean).join('\n')).join('\n\n')
   openPanel('Поділитися вішлістом','<p class="hint">За посиланням усі зможуть переглянути «'+esc(name)+'». Здійснені бажання та інші списки приховано.</p>'+
     (products.some(p=>p.demo)?'<p class="bubble">У добірці є приклади товарів. '+action('clear-demo','Прибрати приклади','textlink')+'</p>':'')+
     field('Твоє ім’я для друзів','share-owner',state.name,45,'placeholder="Необов’язково"')+
+    (cover.avatar?'<label class="check"><input type="checkbox" id="share-avatar" checked>Додати фото профілю до посилання</label>':'')+
+    (cover.message?'<p class="hint share-note">Друзі побачать твоє повідомлення на обкладинці.</p>':'')+
     (products.some(p=>p.note)?'<label class="check"><input type="checkbox" id="share-notes" checked>Показати нотатки до подарунків</label>':'')+
     '<div class="link-box"><div id="share-status" role="status" class="hint"></div><div id="link-ready" hidden>'+
     '<input id="share-url" aria-label="Посилання на вішліст" readonly>'+
@@ -338,12 +417,13 @@ function share(){
     $('share-url').value=''
     status.textContent='Готуємо посилання…'
     try{
-      const hash=await encodeShare({name,owner,items,publicKey})
+      const withPhoto=cover.avatar && $('share-avatar').checked
+      const hash=await encodeShare({name,owner,items,publicKey,cover:{...cover,avatar:withPhoto?cover.avatar:''}})
       if(current!==revision||!dialog.open||ownerInput!==$('share-owner'))return
       $('share-url').value=siteBase+hash
-      $('preview-link').href=siteBase+hash
+      $('preview-link').href=window.location.hostname==='127.0.0.1'?window.location.origin+window.location.pathname+hash:siteBase+hash
       ready.hidden=false
-      status.textContent=hash.length>2000?'Довге посилання може обрізатися в месенджері. Перевір його після надсилання.':''
+      status.textContent=hash.length>2000?'Довге посилання може обрізатися в месенджері. '+(withPhoto?'Щоб скоротити його, вимкни фото профілю.':'Перевір його після надсилання.'):''
     }catch(error){
       if(current!==revision)return
       status.textContent=error.code==='too-large'?'Список завеликий для посилання. Поділися текстом або розділи бажання на кілька списків.':
@@ -352,6 +432,7 @@ function share(){
   }
   $('share-url').onclick=()=>{$('share-url').select()}
   ownerInput.oninput=prepare
+  if(cover.avatar)$('share-avatar').onchange=prepare
   if(notes)notes.onchange=prepare
   return prepare()
 }
@@ -362,7 +443,20 @@ async function copyShare(system,asLink=false){
     if(system){await navigator.share(asLink?{url:target.value}:{text:target.value});return}
     if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(target.value)
     else {target.select();if(!document.execCommand('copy'))throw new Error('copy')}
-    close();toast(asLink?'Посилання скопійовано':'Список скопійовано')
+    if(!dialog.open||target!==$(asLink?'share-url':'sharetext'))return
+    const copied=asLink?'Посилання скопійовано':'Список скопійовано'
+    const button=panel.querySelector(asLink?'[data-act="copy-link"]':'[data-act="copy"]')
+    const original=button.innerHTML
+    button.innerHTML=icon('check',19)+(asLink?'Скопійовано':'Текст скопійовано')
+    button.classList.add('copied')
+    button.disabled=true
+    $('copy-message').textContent=copied
+    setTimeout(()=>{
+      button.innerHTML=original
+      button.classList.remove('copied')
+      button.disabled=false
+      if(panel.contains(button))$('copy-message').textContent=''
+    },1400)
   }catch(err){
     if(err.name==='AbortError')return
     target.focus();target.select()
@@ -432,6 +526,7 @@ function saveProduct(){
   if(!draft.demo)target.items=target.items.filter(p=>!p.demo)
   else target.items=target.items.filter(p=>p.url!==item.url || !p.demo)
   target.items.unshift({...item,id:item.id||uid(),created:item.created||Date.now(),demo:false,done:!!item.done})
+  if(!editing)arriving=target.items[0].id
   state.list=target.id
   close();changeTab();clearInput();update()
   if(!saveFailed)toast(editing?'Зміни збережено':'Бажання додано')
@@ -513,6 +608,7 @@ dialog.addEventListener('cancel',stopJob)
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}})
 document.addEventListener('submit',e=>{
   e.preventDefault()
+  if(e.target.id==='budget-form')return setBudget(Number($('limit').value),$('unit').value)
   if(visitor)return
   switch(e.target.id){
     case 'visitform':{
@@ -549,8 +645,29 @@ function removeItems(test,msg){
 function toggleItem(p,type){
   p[type]=!p[type]
   if(p.demo)p.demo=false
+  if(type==='fav')pulsing=p.id
   close();update()
+  if(type==='fav')document.querySelector('.pulse')?.focus({preventScroll:true})
+  if(type==='done'&&p.done)celebrate()
   if(type==='done'&&!saveFailed)toast(p.done?'Бажання здійснено!':'Бажання повернуто',()=>{p.done=!p.done;update()})
+}
+function celebrate(){
+  if(!window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches)return
+  const burst=document.createElement('div')
+  burst.setAttribute('aria-hidden','true')
+  burst.className='celebrate'
+  burst.innerHTML='<svg width="106" height="70" viewBox="0 0 106 70" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round">'+
+    '<path d="M51 32C43 4 2-1 11 21Q17 34 51 32Q38 36 19 59"/>'+
+    '<path d="M55 32C63 4 104-1 95 21Q89 34 55 32Q68 36 87 59"/>'+
+    '<rect x="46" y="25" width="14" height="15" rx="4" fill="currentColor" stroke="none"/></svg>'
+  for(let i=0;i<28;i++){
+    const bit=document.createElement('i')
+    const theta=Math.PI*2*i/28, radius=60+Math.random()*115
+    bit.style.cssText='--dx:'+Math.cos(theta)*radius+'px;--dy:'+(Math.sin(theta)*radius-20)+'px;--delay:'+Math.random()*120+'ms'
+    burst.append(bit)
+  }
+  document.body.append(burst)
+  setTimeout(()=>burst.remove(),1150)
 }
 document.addEventListener('click',e=>{
   const el=e.target.closest('[data-act]')
@@ -558,10 +675,10 @@ document.addEventListener('click',e=>{
   const act=el.dataset.act, val=el.dataset.val, id=val||el.closest('.card')?.dataset.id
   if(visitor){
     if(act==='home')return visit('')
-    if(!visitor.hash||!['bookmark','info','close','sort','set-sort','rows','grid','search','reset-search','all','filter'].includes(act))return
+    if(!visitor.hash||!['bookmark','info','close','sort','set-sort','rows','grid','search','reset-search','all','filter','budget','budget-limit','clear-budget'].includes(act))return
   }
   const p=find(id)
-  if(!['lists','sort','more','profile'].includes(act))closeMenu()
+  if(!['lists','sort','more','profile','budget'].includes(act))closeMenu()
   switch(act){
     case 'home':changeTab();state.list=state.lists[0].id;clearInput();update();window.scrollTo(0,0);break
     case 'reset-link':clearInput();link.focus();break
@@ -579,6 +696,11 @@ document.addEventListener('click',e=>{
     case 'switch':state.list=id;changeTab();clearInput();update();break
     case 'new-list':nameForm(true);break
     case 'rename':nameForm(false);break
+    case 'design':openCoverEditor({list:list(),openPanel,close,esc,icon,onSave:values=>{
+      Object.assign(list(),values)
+      update()
+      if(!saveFailed)toast('Оформлення збережено')
+    }});break
     case 'delete-list':confirmAction('Видалити вішліст?','«'+list().name+'» і всі його бажання буде видалено.','confirm-list','Видалити',list().id);break
     case 'confirm-list':
       if(state.lists.length>1){state.lists=state.lists.filter(l=>l.id!==id);state.list=state.lists[0].id;changeTab();clearInput();close();update()}
@@ -600,7 +722,10 @@ document.addEventListener('click',e=>{
       break
     }
     case 'reset-search':query.value='';query.focus();render();break
-    case 'filter':filter=val;render();break
+    case 'budget':budgetMenu(el);break
+    case 'budget-limit':setBudget(Number(val),$('unit').value);break
+    case 'clear-budget':setBudget(0);break
+    case 'filter':filter=val;render();document.querySelector('[data-act="filter"][aria-pressed=true]')?.focus({preventScroll:true});break
     case 'all':changeTab();render();break
     case 'focus':close();link.focus();break
     case 'rows':case 'grid':state.view=act;update();break
@@ -632,7 +757,8 @@ document.addEventListener('keydown',e=>{
     else if(!$('searchbox').hidden)$('search-toggle').click()
   }
 })
-window.addEventListener('resize',closeMenu)
+window.addEventListener('resize',()=>{closeMenu();alignTab()})
+document.fonts?.ready.then(alignTab)
 window.addEventListener('scroll',closeMenu)
 window.addEventListener('hashchange',route)
 window.addEventListener('storage',event=>{
@@ -642,5 +768,6 @@ window.addEventListener('storage',event=>{
   }
 })
 $('friends-button').hidden=!bookmarks().length
+installPhotos()
 route()
 if(saveFailed&&!visitor)toast('Цей браузер може не зберегти зміни. Відкрий Wishly в окремій вкладці.')

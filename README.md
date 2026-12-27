@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/gift.png" width="210" alt="A lavender gift box with a pink ribbon" />
+  <img src="public/cover.webp" width="780" alt="A lavender envelope tied with a satin ribbon" />
 </p>
 
 <h1 align="center">Wishly</h1>
@@ -24,6 +24,12 @@ Wishly is a responsive wishlist app with a Ukrainian interface. It looks for a p
 4. Mark favorites with the heart, search by title, size, color, store or note, and mark gifts as received. Saved sizes and colors appear on cards, in the detail view and in shared lists.
 
 The initial collection contains eight examples. Prices are snapshots. Always check the retailer for availability and the current price.
+
+## Personalizing a list
+
+Open **Оформлення** (the palette icon on small screens) to preview six cover themes. Each list keeps its own theme, optional occasion, date, note for friends and portrait. The browser re-encodes the portrait into a small square JPEG before saving it. Anyone with the link can see the cover details, including the date and message. The share dialog lets you exclude the portrait to reduce link size. Existing links without a cover still open.
+
+Guests see favorites marked with ribbons and can use **Бюджет** to show gifts at or below a preset or custom price. Each budget uses a single currency. Items with no price or a different currency are hidden while a limit is active. Filters and search do not remove gifts from a shared list.
 
 ## Sharing a wishlist
 
@@ -71,6 +77,8 @@ Open [http://127.0.0.1:4718](http://127.0.0.1:4718). Rebuild after editing sourc
 | Path | Responsibility |
 | --- | --- |
 | `index.html`, `style.css`, `app.js` | Responsive interface, list management, sharing and browser storage |
+| `customize.mjs`, `customize.css` | Per-list design editor and portrait preparation |
+| `cards.css`, `photos.mjs` | Card layouts, image backgrounds and interaction feedback |
 | `share.mjs` | Public fields, versioned snapshot format, compression and link validation |
 | `examples.mjs`, `public/` | Starter collection, product photos and gift illustration |
 | `common.mjs`, `parse.mjs` | URL handling, product metadata, prices and currencies |
@@ -84,4 +92,4 @@ GitHub Pages serves the repository root from `main`. The public version does not
 
 ## Image credits
 
-The gift illustration was generated for Wishly. The demo collection uses product photography from retailers for illustration. The products, brand names and photographs belong to their respective owners. See [image credits](CREDITS.md) for attribution.
+The six envelope covers and gift illustration were generated for Wishly. The demo collection uses product photography from retailers for illustration. The products, brand names and photographs belong to their respective owners. See [image credits](CREDITS.md) for attribution.

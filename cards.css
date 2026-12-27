@@ -1,0 +1,217 @@
+/* Paper edge, studio lighting and the wish ribbon. */
+#collection.grid{gap:22px 18px}
+.card{
+  color:var(--ink);
+  border-color:#eae7ee;
+  box-shadow:0 2px 4px #25103704;
+  transition:border-color .2s,box-shadow .2s;
+}
+.card:hover{transform:none;box-shadow:0 2px 4px #25103704}
+.card:focus-within{box-shadow:0 0 0 3px var(--soft)}
+.card:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.grid .visual{aspect-ratio:1.17;flex:none}
+.visual[data-sample]{
+  --photo-tone:#f2eff6;
+  background:radial-gradient(ellipse at 48% 36%,#ffffffb0,transparent 83%),var(--photo-tone);
+}
+.visual img{
+  mix-blend-mode:normal;
+  -webkit-mask:var(--photo-mask,none) center/contain no-repeat;
+  mask:var(--photo-mask,none) center/contain no-repeat;
+  transition:scale .33s cubic-bezier(.2,.7,.3,1);
+}
+.visual[data-sample=""] img{
+  border-radius:10px;
+  width:94%;
+  height:93%;
+  filter:drop-shadow(0 3px 5px #21103209);
+}
+.visual .nophoto{color:var(--accent);opacity:.6}
+.visual[data-sample="airpods.jpg"]{--photo-tone:#e9e8ee;--base:90%;--foot:50%}
+.visual[data-sample="instax.jpg"]{--photo-tone:#f8e4ea;--base:90%;--foot:61%}
+.visual[data-sample="nb530.jpg"]{--photo-tone:#e2ecf6}
+.visual[data-sample="chance.png"]{--photo-tone:#f9eee3;--base:88%;--foot:43%}
+.visual[data-sample="five.png"]{--photo-tone:#f8eae5;--base:90%;--foot:27%}
+.visual[data-sample="six.jpg"]{--photo-tone:#e9edf1}
+.visual[data-sample="seven.jpg"]{--photo-tone:#f5ebe3;--base:89%;--foot:45%}
+.visual[data-sample="eight.png"]{--photo-tone:#f0eaf8;--base:73%;--foot:69%}
+.visual[data-sample="airpods.jpg"] img{height:104%;width:100%}
+.visual[data-sample="instax.jpg"] img{height:82%}
+.visual[data-sample="chance.png"] img{height:93%}
+.visual[data-sample="nb530.jpg"] img{width:92%;height:109%}
+.visual[data-sample="five.png"] img{height:83%}
+.visual[data-sample="seven.jpg"] img{height:108%;width:100%}
+.visual[data-sample="six.jpg"] img{height:119%;width:100%}
+.visual:has(img:not([hidden]))::before{
+  content:"";
+  width:var(--foot,0%);
+  height:8%;
+  position:absolute;
+  top:var(--base,90%);
+  left:50%;
+  translate:-50% -50%;
+  background:radial-gradient(ellipse,#31142732,transparent 68%);
+  pointer-events:none;
+}
+.card-info h3{font-weight:700;line-height:1.28;letter-spacing:-.03em}
+.card-info h3 button{
+  white-space:normal;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow-wrap:anywhere;
+}
+.card .domain{color:#696471;margin-block:5px 9px}
+.card .domain svg{opacity:.85}
+.card .money{font-weight:730;line-height:1.24;letter-spacing:-.035em;overflow-wrap:anywhere}
+.card .money.no-price{font-weight:500;letter-spacing:0}
+.variants span{background:var(--soft);color:var(--accent)}
+.card .amounts{height:auto;min-height:28px}
+.grid .amounts{gap:4px}
+
+/* Give buttons a larger hit area without covering the product in chrome. */
+.card button.heart,.card .card-more{
+  height:44px;
+  width:44px;
+  flex:none;
+  background:transparent;
+  box-shadow:none;
+}
+.card button.heart::before,.card .card-more::before{
+  position:absolute;
+  content:"";
+  inset:4px;
+  border-radius:11px;
+  z-index:-1;
+  transition:background-color .2s;
+}
+.grid button.heart{inset:6px 6px auto auto}
+.grid button.heart::before{
+  border-radius:50%;
+  background:#ffffffef;
+  box-shadow:0 1px 6px #2f173710,inset 0 0 0 1px #fff9;
+}
+.card button.heart:hover{transform:none}
+.card button.heart:not([aria-pressed=true]){color:#564f63}
+.card button.heart[aria-pressed=true]{color:#e13a72}
+.card .card-more{margin:-8px -9px -8px 0}
+.card a.card-more{color:var(--accent)}
+.card a.card-more::before{background:var(--soft)}
+.card a.card-more svg{width:21px;height:21px;stroke-width:2.1}
+.rows .card-info{padding-block:12px;min-width:0}
+.rows .domain{margin:0}
+.rows button.heart{right:58px;top:calc(50% - 22px)}
+.rows .amounts{gap:54px}
+[data-mode=guest] .rows .amounts{gap:17px}
+
+/* Only guests get a non-interactive bookmark, attached to the top edge. */
+.card .heart.pink{
+  inset:0 auto auto 16px;
+  border-radius:0;
+  width:35px;
+  height:51px;
+  padding-bottom:9px;
+  color:white;
+  background:none;
+  box-shadow:none;
+  filter:drop-shadow(0 3px 3px #2613352b);
+}
+.card .heart.pink::before{
+  position:absolute;
+  content:"";
+  inset:0;
+  z-index:-1;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);
+  background:
+    linear-gradient(147deg,#23023238,#fff2 47%,transparent 73%),
+    linear-gradient(90deg,#22002d36,#fff2 5%,transparent 14%,#fff3 34%,transparent 70%,#1600191a 93%,#fff4 97%,#30004135),
+    var(--ribbon,var(--accent));
+}
+.card .heart.pink svg{width:49%;height:auto;stroke-width:1.4}
+.rows .heart.pink{left:10px;width:25px;height:37px;padding-bottom:7px}
+
+@media(max-width:1100px){
+  #collection.grid{gap:18px 14px}
+  .card .heart.pink{left:11px;width:30px;height:45px}
+  .rows .heart.pink{left:9px;width:24px;height:35px}
+}
+@media(max-width:760px){
+  .rows button.heart{right:46px}
+  .rows .amounts{gap:48px}
+  .rows .money{font-size:1rem}
+}
+@media(max-width:580px){
+  #collection.grid{gap:13px 11px}
+  .grid .visual{aspect-ratio:1.055}
+  .grid .card-info{padding:11px 11px 12px}
+  .card-info h3{line-height:1.3;font-weight:670}
+  .card .domain{margin-block:5px 7px}
+  .card .domain svg{display:none}
+  .card .money{font-size:1rem}
+  .card .money.no-price{font-size:.8rem}
+  .grid button.heart{top:1px;right:1px}
+  .grid button.heart::before{inset:6px}
+  .card .heart.pink{left:10px;width:26px;height:39px;padding-bottom:8px}
+  .card .card-more{margin-right:-10px}
+  .card .card-more::before{inset:6px;border-radius:9px}
+  .card a.card-more svg{width:19px;height:19px}
+  .card .badge-done{font-size:.7rem}
+  .card .variants{font-size:.76rem}
+  .rows .visual{width:27%;min-width:82px}
+  .rows .card-info{padding:10px 10px 9px}
+  .rows .heart.pink{left:7px;width:20px;height:30px;padding-bottom:6px}
+  .rows .badge-done{left:3px;top:4px;padding:3px 5px;font-size:.63rem}
+  .rows .domain{margin:0}
+  .rows .card-more{margin:0;bottom:1px;right:1px}
+  .rows button.heart{top:auto;bottom:1px;right:46px}
+  .rows .amounts{padding-right:81px;gap:0;margin-top:5px}
+  [data-mode=guest] .rows .amounts{padding-right:39px}
+}
+@media(max-width:380px){
+  .grid .card-info{padding-inline:9px}
+  .grid .card-more{margin-right:-9px}
+  .grid .money{font-size:.93rem}
+  .grid .badge-done{left:4px;font-size:.64rem;padding-inline:6px}
+}
+@media(max-width:309px){
+  #collection.grid{grid-template-columns:1fr}
+}
+@media(hover:hover){
+  .card:hover{border-color:#dcd4e3;box-shadow:0 5px 18px #2513370d}
+  .card button.heart:hover{color:#e13a72}
+  .card .card-more:hover{color:var(--accent)}
+  .card .card-more:hover::before{background:var(--soft)}
+  .card a.card-more:hover{color:white}
+  .card a.card-more:hover::before{background:var(--accent)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .card.arrive{animation:wish-arrive .36s cubic-bezier(.25,.75,.3,1)}
+  .heart.pulse svg{animation:wish-pulse .4s ease-out}
+  .heart.pulse[aria-pressed=true]::after{
+    position:absolute;
+    top:6px;
+    right:6px;
+    content:"";
+    width:12px;
+    height:12px;
+    background:currentColor;
+    clip-path:polygon(50% 0%,64% 35%,100% 50%,64% 65%,50% 100%,36% 65%,0 50%,36% 35%);
+    animation:wish-spark .5s ease-out both;
+  }
+}
+@media(prefers-reduced-motion:reduce){.card:hover img{scale:1}}
+@keyframes wish-arrive{
+  from{opacity:0;transform:translateY(9px) scale(.98)}
+  to{opacity:1;transform:none}
+}
+@keyframes wish-pulse{
+  0%{transform:scale(.77)}
+  35%{transform:scale(1.29) rotate(-8deg)}
+  70%{transform:scale(.94)}
+  100%{transform:none}
+}
+@keyframes wish-spark{
+  0%{opacity:0;transform:translate(-7px,6px) scale(.45)}
+  55%{opacity:1;transform:translate(1px,-2px) scale(1.1)}
+  100%{opacity:0;transform:translate(3px,-5px) scale(.6)}
+}

@@ -7,7 +7,7 @@ import {webcrypto} from 'node:crypto'
 import * as links from './common.mjs'
 import * as prices from './parse.mjs'
 import * as samples from './examples.mjs'
-import {encodeShare,decodeShare,shareAddress} from './share.mjs'
+import {encodeShare,decodeShare,shareAddress,normalizeCover} from './share.mjs'
 const code=readFileSync(new URL('./app.js',import.meta.url),'utf8').replace(/^import .+$/gm,'')
 function app(previous,service={}){
   const elements=new Map()
@@ -23,7 +23,7 @@ function app(previous,service={}){
   }
   const document={documentElement:get('html'),getElementById:get,querySelector:get,querySelectorAll:()=>[],addEventListener:(k,f)=>{handlers[k]=f}}
   const view=runInNewContext(code+'\n;({state,list,lookup,render,editor,info,saveProduct,startAdd,share,sorted,changeTab,cardHTML,route})',{
-    ...samples,...links,...prices,encodeShare,decodeShare,shareAddress,URL,...service,crypto:webcrypto,document,
+    ...samples,...links,...prices,encodeShare,decodeShare,shareAddress,normalizeCover,installPhotos(){},URL,...service,crypto:webcrypto,document,
     window,navigator:{},AbortController,setTimeout(){},clearTimeout(){},
     localStorage:{getItem(key){return store.get(key)??null},setItem(key,data){store.set(key,data)}}
   })
@@ -345,4 +345,63 @@ test('Wishly links open from the friends form or product field without importing
   assert.equal(view.list().owner,'Friend')
   assert.equal(imports,0)
   assert.equal(view.snapshot(),personal)
+})
+
+test('A personalized list keeps its own cover across sharing, navigation and legacy links',async()=>{
+  const v=app(personal)
+  const cover={theme:'midnight',occasion:'День народження',date:'2027-05-12',message:'До зустрічі!'}
+  v.list().cover=cover
+  v.render()
+  assert.equal(v.get('html').dataset.theme,'midnight')
+  assert.match(v.get('event').textContent,/День народження · 12 травня/)
+  await v.share()
+  assert.match(v.get('sharetext').value,/До зустрічі!/)
+  const old=await encodeShare(friend)
+  const birthday=new URL(v.get('share-url').value).hash
+  const guest=app()
+  await guest.navigate(birthday)
+  assert.equal(guest.get('html').dataset.theme,'midnight')
+  assert.equal(guest.get('dedication').textContent,cover.message)
+  assert.match(guest.get('guest-hint').textContent,/1 бажання/)
+  await guest.navigate(old)
+  assert.equal(guest.get('html').dataset.theme,'lavender')
+  assert.equal(guest.get('dedication').textContent,'')
+  await v.navigate(old)
+  v.click('home')
+  assert.equal(v.get('html').dataset.theme,'midnight')
+  v.click('switch','other')
+  assert.equal(v.get('html').dataset.theme,'lavender')
+})
+
+test('Budget respects currency, favorites and search and never changes the shared contents',async()=>{
+  const v=app()
+  v.list().items=[
+    {...item,url,id:'a',title:'Лампа',fav:true,price:'1000'},
+    {...item,url:url+'2',id:'b',title:'Інша річ',price:'1000.1'},
+    {...item,url:url+'3',id:'c',title:'Крісло',currency:'EUR',price:'20'},
+    {...item,url:url+'4',id:'d',title:'Книга',price:''}
+  ]
+  v.get('unit').value='UAH'
+  v.click('budget-limit','1000')
+  assert.match(v.get('collection').innerHTML,/Лампа/)
+  assert.doesNotMatch(v.get('collection').innerHTML,/Інша річ|Крісло|Книга/)
+  v.click('filter','fav')
+  assert.match(v.get('collection').innerHTML,/Лампа/)
+  v.get('query').value='інша'
+  v.render()
+  assert.match(v.get('empty').innerHTML,/Скинути бюджет/)
+  await v.share()
+  const hash=new URL(v.get('share-url').value).hash
+  const guest=app()
+  await guest.navigate(hash)
+  assert.equal(guest.list().items.length,4)
+  guest.get('limit').value='20'
+  guest.get('unit').value='EUR'
+  guest.submit('budget-form')
+  assert.match(guest.get('collection').innerHTML,/Крісло/)
+  assert.doesNotMatch(guest.get('collection').innerHTML,/Лампа|Інша річ|Книга/)
+  guest.click('clear-budget')
+  assert.match(guest.get('collection').innerHTML,/Лампа/)
+  assert.equal(guest.get('samples').hidden,true)
+  assert.equal(guest.snapshot(),null)
 })
