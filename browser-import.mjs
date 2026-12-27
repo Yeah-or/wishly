@@ -1,4 +1,4 @@
-import {parseProduct, normalizePrice, normalizeCurrency, labeledPrice} from "./parse.mjs"
+import {parseProduct, normalizePrice, normalizeCurrency, labeledPrice} from "./parse.mjs?v=2"
 import {shopURL} from "./common.mjs"
 // File version can use normal browser CORS first and an optional Microlink preview.
 export function previewAddress(url) {

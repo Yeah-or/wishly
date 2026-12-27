@@ -1,7 +1,7 @@
 import {examples, images} from "./examples.mjs"
 import {shopURL, publicProduct, hostOf, guessTitle} from "./common.mjs"
-import {normalizePrice} from "./parse.mjs"
-import {readDirect, previewByURL} from "./browser-import.mjs"
+import {normalizePrice} from "./parse.mjs?v=2"
+import {readDirect, previewByURL} from "./browser-import.mjs?v=2"
 
 const $=id=>document.getElementById(id)
 const paths={
