@@ -1,0 +1,17 @@
+# Local development
+node_modules/
+.env
+.env.*
+!.env.example
+*.pem
+*.log
+.DS_Store
+.vscode/
+.idea/
+# Generated builds, working state and private deployment configuration
+dist/
+outputs/
+.openai/
+.sites-runtime/
+.wrangler/
+.work/
