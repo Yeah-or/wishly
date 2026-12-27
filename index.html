@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffffff">
+<title>Wishly — мої вішлісти</title>
+<meta name="description" content="Створюй вішлісти простим посиланням на товар, зберігай улюблене та ділися ідеями подарунків.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%237958ef' d='M16 29C7 23 1 17 1 10 1 2 11 0 16 7 22 0 31 3 31 10 31 17 25 23 16 29Z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <div class="container navigation">
+    <button data-act="home" class="brand" aria-label="Wishly — головна">
+      <svg viewBox="0 0 46 44" width="42" height="41" aria-hidden="true">
+       <defs><linearGradient id="ink" x2=".88" y2="1"><stop stop-color="#aa81ff"/><stop offset="1" stop-color="#6540e4"/></linearGradient></defs>
+       <path fill="url(#ink)" d="M21.5 40C17.8 38.8 1 27.7 1 14.8 1 4 13.7.1 21.5 9.7 29.5-.5 42.6 4.8 42.2 15.5 41.8 26.9 26 38.9 21.5 40Z"/>
+       <path fill="white" d="M27 8c.9 6.5 2.3 8 8.5 9-6.2 1-7.6 2.6-8.5 9-.9-6.4-2.3-8-8.5-9 6.2-1 7.6-2.5 8.5-9Z"/>
+      </svg>Wishly
+    </button>
+    <nav aria-label="Керування вішлістами">
+      <button class="navlist" data-act="lists" aria-expanded="false" aria-label="Мої вішлісти"><i data-icon="layers"></i><span>Мої вішлісти</span><i data-icon="down"></i></button>
+      <button class="share" data-act="share" aria-label="Поділитися вішлістом"><i data-icon="share"></i><span>Поділитися</span></button>
+      <button class="avatar" data-act="profile" aria-label="Параметри" aria-expanded="false">Я</button>
+    </nav>
+  </div>
+</header>
+<main class="container">
+  <section class="hero">
+    <svg aria-hidden="true" class="decor" viewBox="0 0 600 280" fill="none" preserveAspectRatio="none">
+      <g stroke="white" stroke-width="1.4" opacity=".48"><path d="M27 291C26 215 124 166 230 141S553 97 493-12"/><path d="M130 302C174 216 501 286 621 100"/><path d="M110-18C119 49 192 104 320 104S540 192 606 262"/></g>
+      <g fill="white"><path d="M126 83q1 16 15 17-14 1-15 17-1-16-15-17 14-1 15-17M500 170q1 18 17 19-16 1-17 19-1-18-17-19 16-1 17-19M432 26q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11"/><circle cx="199" cy="55" r="3"/><circle cx="543" cy="112" r="3.5"/><circle cx="91" cy="202" r="3"/></g>
+    </svg>
+    <img src="./public/gift.png" alt="" class="gift" draggable="false">
+    <div class="intro">
+      <div class="headline"><h1 id="title">Мій вішліст</h1><button class="edit-name" data-act="rename" aria-label="Перейменувати вішліст" title="Перейменувати вішліст"><i data-icon="pen"></i></button></div>
+      <p>Встав посилання на товар, і ми знайдемо назву, фото та ціну.</p>
+    </div>
+    <form id="add" novalidate>
+      <i data-icon="link"></i>
+      <input id="link" type="text" inputmode="url" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="Встав посилання на товар" aria-label="Посилання на товар" maxlength="3000">
+      <button type="button" data-act="reset-link" aria-label="Очистити" class="clear" hidden><i data-icon="x"></i></button>
+      <button class="primary" type="submit" aria-label="Додати бажання"><i data-icon="plus"></i><span>Додати</span></button>
+    </form>
+    <div id="link-error" role="alert"></div>
+  </section>
+  <section aria-label="Бажання">
+    <div class="toolbar">
+      <div class="tabs" id="filters"></div>
+      <div class="righttools">
+        <button data-act="search" aria-label="Пошук" id="search-toggle" title="Пошук"><i data-icon="search"></i></button>
+        <button data-act="sort" class="sort" aria-label="Сортувати" aria-expanded="false"><i data-icon="sort"></i><span id="sort-label">Спочатку нові</span><i data-icon="down"></i></button>
+        <div class="views">
+          <button data-act="grid" aria-label="Сітка" title="Сітка" aria-pressed="true"><i data-icon="grid"></i></button>
+          <button data-act="rows" aria-label="Список" title="Список" aria-pressed="false"><i data-icon="rows"></i></button>
+        </div>
+      </div>
+    </div>
+    <div id="searchbox" hidden><i data-icon="search"></i><input type="search" id="query" maxlength="100" placeholder="Назва, магазин або нотатка" aria-label="Шукати у вішлісті"><button data-act="search" aria-label="Закрити пошук"><i data-icon="x"></i></button></div>
+    <div id="collection"></div>
+    <div id="empty" class="empty" hidden></div>
+    <div id="samples" hidden>Після додавання першого товару незмінені приклади зникнуть. <button data-act="clear-demo">Прибрати приклади</button></div>
+  </section>
+</main>
+<div id="menu" class="menu" hidden></div>
+<dialog id="dialog" aria-labelledby="dialog-name"><div id="panel"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>Щоб додавати бажання, увімкни JavaScript у браузері.</noscript>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
